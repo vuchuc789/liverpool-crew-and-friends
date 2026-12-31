@@ -93,9 +93,11 @@ function CalendarIcon() {
 function MemoryCard({
   memory,
   onOpen,
+  eager = false,
 }: {
   memory: GalleryMedia;
   onOpen: () => void;
+  eager?: boolean;
 }) {
   const caption = memory.caption ?? "Memory";
   const durationText = formatDuration(memory.durationSeconds);
@@ -116,6 +118,7 @@ function MemoryCard({
               src={memory.posterUrl}
               alt={caption}
               fill
+              loading={eager ? "eager" : undefined}
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
               className="object-cover transition duration-700 group-hover:scale-[1.03]"
             />
@@ -141,6 +144,7 @@ function MemoryCard({
           src={memory.url}
           alt={caption}
           fill
+          loading={eager ? "eager" : undefined}
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           className="object-cover transition duration-700 group-hover:scale-[1.03]"
         />
@@ -390,6 +394,7 @@ export function Gallery({ items }: { items: GalleryMedia[] }) {
               key={memory.id}
               memory={memory}
               onOpen={() => setOpenIndex(index)}
+              eager={index === 0}
             />
           ))}
         </div>

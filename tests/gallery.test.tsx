@@ -79,6 +79,9 @@ describe("Gallery", () => {
     expect(pivot.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("Docks at golden hour")).toBeTruthy();
     expect(screen.queryByText("Older park memory")).toBeNull();
+    expect(
+      screen.getByAltText("Docks at golden hour").getAttribute("loading"),
+    ).toBe("eager");
   });
 
   it("joins distinct non-empty locations on the pivot label", () => {
