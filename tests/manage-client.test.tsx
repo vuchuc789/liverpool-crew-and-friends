@@ -19,11 +19,11 @@ vi.mock("@vercel/blob/client", () => ({
   upload: uploadMock,
 }));
 
-vi.mock("@/app/admin/capture-video-poster", () => ({
+vi.mock("@/app/manage/capture-video-poster", () => ({
   captureVideoMetadata: captureMock,
 }));
 
-import { AdminClient } from "@/app/admin/admin-client";
+import { ManageClient } from "@/app/manage/manage-client";
 
 function makeMedia(overrides: Partial<GalleryMedia>): GalleryMedia {
   return {
@@ -109,64 +109,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("AdminClient", () => {
-  it("shows the login form, rejects a wrong secret, and unlocks with the right one", async () => {
-    const user = userEvent.setup();
-    const fetchMock = stubFetch((method, url, body) => {
-      if (method === "GET" && url === "/api/admin/session") {
-        return jsonResponse({ authenticated: false });
-      }
-      if (method === "POST" && url === "/api/admin/login") {
-        const secret = (body as { secret?: string } | undefined)?.secret;
-        return secret === "correct-secret"
-          ? jsonResponse({ ok: true })
-          : jsonResponse({ ok: false }, 401);
-      }
+describe("ManageClient", () => {
+  it("shows the users link for admins but not members", () => {
+    stubFetch((method, url) => {
       if (method === "GET" && url === "/api/media") {
         return jsonResponse({ items: [] });
       }
       return jsonResponse({ error: "not found" }, 404);
     });
 
-    render(<AdminClient />);
+    const { unmount } = render(<ManageClient role="member" />);
+    expect(screen.queryByRole("link", { name: "Manage users" })).toBeNull();
+    unmount();
 
-    const secretInput = await screen.findByLabelText("Admin secret");
-    await user.type(secretInput, "wrong-secret");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
-
-    expect(await screen.findByText("Incorrect secret")).toBeTruthy();
-    expect(screen.getByLabelText("Admin secret")).toBeTruthy();
-    expect(screen.queryByLabelText("Location")).toBeNull();
-
-    await user.clear(screen.getByLabelText("Admin secret"));
-    await user.type(screen.getByLabelText("Admin secret"), "correct-secret");
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
-
-    expect(await screen.findByLabelText("Location")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Log out" })).toBeTruthy();
+    render(<ManageClient role="admin" />);
     expect(
-      fetchMock.mock.calls.some(
-        ([input]) => String(input) === "/api/admin/login",
-      ),
-    ).toBe(true);
+      screen.getByRole("link", { name: "Manage users" }).getAttribute("href"),
+    ).toBe("/admin/users");
   });
 
-  it("loads existing media when authenticated and renders delete buttons", async () => {
+  it("loads existing media on mount and renders delete buttons", async () => {
     const media = [
       makeMedia({ id: "m1", caption: "Existing photo" }),
       makeMedia({ id: "m2", type: "video", caption: "Existing video" }),
     ];
     const fetchMock = stubFetch((method, url) => {
-      if (method === "GET" && url === "/api/admin/session") {
-        return jsonResponse({ authenticated: true });
-      }
       if (method === "GET" && url === "/api/media") {
         return jsonResponse({ items: media });
       }
       return jsonResponse({ error: "not found" }, 404);
     });
 
-    render(<AdminClient />);
+    render(<ManageClient role="member" />);
 
     expect(await screen.findByText("Existing photo")).toBeTruthy();
     expect(screen.getByText("Existing video")).toBeTruthy();
@@ -189,9 +163,6 @@ describe("AdminClient", () => {
     const user = userEvent.setup();
     let nextId = 0;
     const fetchMock = stubFetch((method, url, body) => {
-      if (method === "GET" && url === "/api/admin/session") {
-        return jsonResponse({ authenticated: true });
-      }
       if (method === "GET" && url === "/api/media") {
         return jsonResponse({ items: [] });
       }
@@ -220,7 +191,7 @@ describe("AdminClient", () => {
         makeUploadResult(pathname, options.contentType ?? file.type),
     );
 
-    const { container } = render(<AdminClient />);
+    const { container } = render(<ManageClient role="member" />);
     await screen.findByLabelText("Location");
 
     const photoA = new File(["aaa"], "beach.jpg", { type: "image/jpeg" });
@@ -292,9 +263,6 @@ describe("AdminClient", () => {
   it("uploads a video when poster capture returns all-null metadata", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch((method, url, body) => {
-      if (method === "GET" && url === "/api/admin/session") {
-        return jsonResponse({ authenticated: true });
-      }
       if (method === "GET" && url === "/api/media") {
         return jsonResponse({ items: [] });
       }
@@ -326,7 +294,7 @@ describe("AdminClient", () => {
       makeUploadResult(pathname, file.type),
     );
 
-    const { container } = render(<AdminClient />);
+    const { container } = render(<ManageClient role="member" />);
     await screen.findByLabelText("Location");
 
     const video = new File(["video-bytes"], "clip.mp4", { type: "video/mp4" });
@@ -355,9 +323,6 @@ describe("AdminClient", () => {
   it("uploads a video poster and rounds fractional duration in the payload", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch((method, url, body) => {
-      if (method === "GET" && url === "/api/admin/session") {
-        return jsonResponse({ authenticated: true });
-      }
       if (method === "GET" && url === "/api/media") {
         return jsonResponse({ items: [] });
       }
@@ -392,7 +357,7 @@ describe("AdminClient", () => {
         makeUploadResult(pathname, options.contentType ?? file.type),
     );
 
-    const { container } = render(<AdminClient />);
+    const { container } = render(<ManageClient role="member" />);
     await screen.findByLabelText("Location");
 
     const video = new File(["video-bytes"], "clip.mp4", { type: "video/mp4" });
@@ -429,9 +394,6 @@ describe("AdminClient", () => {
     const user = userEvent.setup();
     let nextId = 0;
     const fetchMock = stubFetch((method, url, body) => {
-      if (method === "GET" && url === "/api/admin/session") {
-        return jsonResponse({ authenticated: true });
-      }
       if (method === "GET" && url === "/api/media") {
         return jsonResponse({ items: [] });
       }
@@ -458,7 +420,7 @@ describe("AdminClient", () => {
         makeUploadResult(pathname, options.contentType ?? file.type),
     );
 
-    const { container } = render(<AdminClient />);
+    const { container } = render(<ManageClient role="member" />);
     await screen.findByLabelText("Location");
 
     const photo = new File(["aaa"], "beach.jpg", { type: "image/jpeg" });
@@ -486,9 +448,6 @@ describe("AdminClient", () => {
   it("confirms before deleting media and removes it from the list", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch((method, url) => {
-      if (method === "GET" && url === "/api/admin/session") {
-        return jsonResponse({ authenticated: true });
-      }
       if (method === "GET" && url === "/api/media") {
         return jsonResponse({
           items: [makeMedia({ id: "m1", caption: "Delete me" })],
@@ -507,7 +466,7 @@ describe("AdminClient", () => {
           (init?.method ?? "GET").toUpperCase() === "DELETE",
       ).length;
 
-    render(<AdminClient />);
+    render(<ManageClient role="member" />);
 
     const deleteButton = await screen.findByRole("button", {
       name: "Delete Delete me",
