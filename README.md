@@ -61,7 +61,7 @@ or delete media.
 | `pnpm start` | Serve the production build. |
 | `pnpm lint` | Run ESLint. |
 | `pnpm test` | Run the Vitest suite once. |
-| `pnpm exec tsc --noEmit` | Type-check the project. |
+| `pnpm typecheck` | Generate Next.js route types and type-check the project. |
 | `pnpm db:generate` | Generate Drizzle SQL migrations from `db/schema.ts`. |
 | `pnpm db:migrate` | Apply pending migrations to `DATABASE_URL`. |
 
