@@ -10,9 +10,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GalleryMedia } from "@/lib/media";
 
-const { uploadMock, captureMock } = vi.hoisted(() => ({
+const { uploadMock, captureMock, captureFromUrlMock } = vi.hoisted(() => ({
   uploadMock: vi.fn(),
   captureMock: vi.fn(),
+  captureFromUrlMock: vi.fn(),
 }));
 
 vi.mock("@vercel/blob/client", () => ({
@@ -21,6 +22,7 @@ vi.mock("@vercel/blob/client", () => ({
 
 vi.mock("@/app/manage/capture-video-poster", () => ({
   captureVideoMetadata: captureMock,
+  captureVideoPosterFromUrl: captureFromUrlMock,
 }));
 
 import { ManageClient } from "@/app/manage/manage-client";
@@ -103,6 +105,7 @@ function getPostMediaBodies(fetchMock: ReturnType<typeof stubFetch>) {
 beforeEach(() => {
   uploadMock.mockReset();
   captureMock.mockReset();
+  captureFromUrlMock.mockReset();
 });
 
 afterEach(() => {
@@ -441,6 +444,99 @@ describe("ManageClient", () => {
 
     await user.click(screen.getByRole("button", { name: "Remove" }));
     expect(screen.queryByText("beach.jpg")).toBeNull();
+  });
+
+  it("generates and saves a poster for a video without one", async () => {
+    const user = userEvent.setup();
+    const video = makeMedia({
+      id: "v1",
+      type: "video",
+      url: "https://example.public.blob.vercel-storage.com/clip.mp4",
+      posterUrl: null,
+      caption: "Clip without poster",
+    });
+    const fetchMock = stubFetch((method, url, body) => {
+      if (method === "GET" && url === "/api/media") {
+        return jsonResponse({ items: [video] });
+      }
+      if (method === "POST" && url === "/api/media/v1/poster") {
+        const input = body as Record<string, unknown>;
+        return jsonResponse({
+          item: { ...video, posterUrl: String(input.posterUrl) },
+        });
+      }
+      return jsonResponse({ error: "not found" }, 404);
+    });
+    captureFromUrlMock.mockResolvedValue(
+      new Blob(["poster"], { type: "image/jpeg" }),
+    );
+    uploadMock.mockImplementation(
+      async (pathname: string, file: File, options: { contentType?: string }) =>
+        makeUploadResult(pathname, options.contentType ?? file.type),
+    );
+
+    render(<ManageClient userId="member-1" />);
+    const button = await screen.findByRole("button", {
+      name: "Generate thumbnail",
+    });
+    await user.click(button);
+
+    await waitFor(() => {
+      expect(uploadMock).toHaveBeenCalledTimes(1);
+    });
+    const [pathname, blob, options] = uploadMock.mock.calls[0];
+    expect(pathname).toMatch(/^posters\/member-1\/.+\.jpg$/);
+    expect(blob).toBeInstanceOf(Blob);
+    expect(options).toMatchObject({
+      access: "public",
+      handleUploadUrl: "/api/upload",
+      contentType: "image/jpeg",
+    });
+    expect(captureFromUrlMock).toHaveBeenCalledWith(video.url);
+
+    const posterBodies = fetchMock.mock.calls
+      .filter(([input, init]) => {
+        const url = typeof input === "string" ? input : input.toString();
+        return (
+          url === "/api/media/v1/poster" &&
+          (init?.method ?? "GET").toUpperCase() === "POST"
+        );
+      })
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(posterBodies).toEqual([
+      {
+        posterUrl: `https://example.public.blob.vercel-storage.com/${pathname}`,
+        posterPathname: pathname,
+      },
+    ]);
+  });
+
+  it("shows an error when poster generation fails", async () => {
+    const user = userEvent.setup();
+    const video = makeMedia({
+      id: "v1",
+      type: "video",
+      url: "https://example.public.blob.vercel-storage.com/clip.mp4",
+      posterUrl: null,
+      caption: "Clip without poster",
+    });
+    stubFetch((method, url) => {
+      if (method === "GET" && url === "/api/media") {
+        return jsonResponse({ items: [video] });
+      }
+      return jsonResponse({ error: "not found" }, 404);
+    });
+    captureFromUrlMock.mockResolvedValue(null);
+
+    render(<ManageClient userId="member-1" />);
+    await user.click(
+      await screen.findByRole("button", { name: "Generate thumbnail" }),
+    );
+
+    expect(
+      await screen.findByText("Could not capture a thumbnail for this video."),
+    ).toBeTruthy();
+    expect(uploadMock).not.toHaveBeenCalled();
   });
 
   it("confirms before deleting media and removes it from the list", async () => {

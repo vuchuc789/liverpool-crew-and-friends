@@ -90,6 +90,21 @@ export async function findMediaForDeletion(
   return row ?? null;
 }
 
+export async function updateMediaPoster(
+  id: string,
+  poster: { posterUrl: string; posterPathname: string },
+): Promise<GalleryMedia | null> {
+  const [row] = await getDb()
+    .update(media)
+    .set({
+      posterUrl: poster.posterUrl,
+      posterPathname: poster.posterPathname,
+    })
+    .where(eq(media.id, id))
+    .returning();
+  return row ? toGalleryMedia(row) : null;
+}
+
 export async function deleteMediaRow(id: string): Promise<void> {
   await getDb().delete(media).where(eq(media.id, id));
 }

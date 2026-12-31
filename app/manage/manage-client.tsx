@@ -17,7 +17,10 @@ import {
   type GalleryMedia,
 } from "@/lib/media";
 import { mediaPathPrefix, posterPathPrefix } from "@/lib/upload-paths";
-import { captureVideoMetadata } from "./capture-video-poster";
+import {
+  captureVideoMetadata,
+  captureVideoPosterFromUrl,
+} from "./capture-video-poster";
 
 type ManageClientProps = {
   userId: string;
@@ -75,6 +78,9 @@ export function ManageClient({ userId }: ManageClientProps): JSX.Element {
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<GalleryMedia | null>(null);
+  const [generatingPosterId, setGeneratingPosterId] = useState<string | null>(
+    null,
+  );
 
   const today = useSyncExternalStore(
     subscribeToNothing,
@@ -302,6 +308,49 @@ export function ManageClient({ userId }: ManageClientProps): JSX.Element {
     if (!item) return;
     await handleDelete(item);
     setPendingDelete(null);
+  }
+
+  async function handleGeneratePoster(item: GalleryMedia) {
+    if (generatingPosterId) return;
+    setGeneratingPosterId(item.id);
+    setMediaError(null);
+    try {
+      const posterBlob = await captureVideoPosterFromUrl(item.url);
+      if (!posterBlob) {
+        throw new Error("Could not capture a thumbnail for this video.");
+      }
+      const posterPath = `${posterPathPrefix(userId)}${crypto.randomUUID()}.jpg`;
+      const uploadedPoster = await upload(posterPath, posterBlob, {
+        access: "public",
+        handleUploadUrl: "/api/upload",
+        contentType: "image/jpeg",
+      });
+      const response = await fetch(`/api/media/${item.id}/poster`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          posterUrl: uploadedPoster.url,
+          posterPathname: uploadedPoster.pathname ?? posterPath,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(await readError(response, "Failed to save thumbnail"));
+      }
+      const data = (await response.json()) as { item?: GalleryMedia };
+      if (!data.item) {
+        throw new Error("Poster response was missing an item");
+      }
+      const updated = data.item;
+      setItems((current) =>
+        current.map((entry) => (entry.id === item.id ? updated : entry)),
+      );
+    } catch (error) {
+      setMediaError(
+        error instanceof Error ? error.message : "Failed to generate thumbnail",
+      );
+    } finally {
+      setGeneratingPosterId(null);
+    }
   }
 
   return (
@@ -539,15 +588,29 @@ export function ManageClient({ userId }: ManageClientProps): JSX.Element {
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setPendingDelete(item)}
-                  disabled={deletingId === item.id}
-                  aria-label={`Delete ${label}`}
-                  className="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:border-accent hover:text-accent disabled:opacity-60"
-                >
-                  {deletingId === item.id ? "Deleting…" : "Delete"}
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  {item.type === "video" && !item.posterUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleGeneratePoster(item)}
+                      disabled={generatingPosterId === item.id}
+                      className="rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:border-accent hover:text-accent disabled:opacity-60"
+                    >
+                      {generatingPosterId === item.id
+                        ? "Generating…"
+                        : "Generate thumbnail"}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setPendingDelete(item)}
+                    disabled={deletingId === item.id}
+                    aria-label={`Delete ${label}`}
+                    className="rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:border-accent hover:text-accent disabled:opacity-60"
+                  >
+                    {deletingId === item.id ? "Deleting…" : "Delete"}
+                  </button>
+                </div>
               </li>
             );
           })}
