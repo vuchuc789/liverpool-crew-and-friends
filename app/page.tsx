@@ -105,7 +105,7 @@ async function GalleryContent() {
 
 export default function Home() {
   return (
-    <div className="relative min-h-full overflow-hidden">
+    <div className="relative flex min-h-dvh flex-1 flex-col overflow-hidden">
       <div
         aria-hidden
         className="theme-glow pointer-events-none absolute inset-x-0 top-0 -z-0 h-[520px]"
@@ -148,7 +148,7 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-20 sm:px-6 lg:px-8">
+      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 pb-20 sm:px-6 lg:px-8">
         <Suspense fallback={<GallerySkeleton />}>
           <GalleryContent />
         </Suspense>
