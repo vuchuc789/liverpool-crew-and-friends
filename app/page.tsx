@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { listMedia } from "@/lib/media-store";
 import { Gallery } from "./gallery";
+import { HeaderMenu } from "./header-menu";
 import { ThemeSwitcher } from "./theme-switcher";
 
 function GallerySkeleton() {
@@ -108,7 +109,7 @@ export default function Home() {
       />
 
       <header className="sticky top-0 z-40 border-b border-line bg-page/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex min-h-16 w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:h-16 sm:flex-nowrap sm:px-6 sm:py-0 lg:px-8">
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
             <span className="flex size-8 items-center justify-center rounded-lg bg-accent font-display text-lg leading-none text-accent-ink">
               LC
@@ -118,21 +119,22 @@ export default function Home() {
             </span>
           </Link>
 
-          <div className="flex items-center gap-2 sm:gap-4">
-            <nav className="flex items-center gap-1 text-sm">
+          <div className="flex w-full items-center gap-2 sm:w-auto sm:gap-4">
+            <nav className="hidden items-center gap-1 text-sm sm:flex">
               <Link
                 href="/"
                 className="rounded-full bg-pill px-3 py-1.5 font-medium text-ink"
               >
                 Gallery
               </Link>
-              <span className="hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-muted sm:inline-flex">
+              <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-muted">
                 Games
                 <span className="rounded-full bg-pill px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
                   Soon
                 </span>
               </span>
             </nav>
+            <HeaderMenu />
             <ThemeSwitcher />
           </div>
         </div>
