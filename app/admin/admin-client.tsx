@@ -76,6 +76,7 @@ export function AdminClient(): JSX.Element {
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<GalleryMedia | null>(null);
 
   const today = useSyncExternalStore(
     subscribeToNothing,
@@ -361,6 +362,13 @@ export function AdminClient(): JSX.Element {
     } finally {
       setDeletingId(null);
     }
+  }
+
+  async function confirmDelete() {
+    const item = pendingDelete;
+    if (!item) return;
+    await handleDelete(item);
+    setPendingDelete(null);
   }
 
   if (status === "checking") {
@@ -662,7 +670,7 @@ export function AdminClient(): JSX.Element {
 
                 <button
                   type="button"
-                  onClick={() => handleDelete(item)}
+                  onClick={() => setPendingDelete(item)}
                   disabled={deletingId === item.id}
                   aria-label={`Delete ${label}`}
                   className="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:border-accent hover:text-accent disabled:opacity-60"
@@ -674,6 +682,54 @@ export function AdminClient(): JSX.Element {
           })}
         </ul>
       </section>
+
+      {pendingDelete ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (!deletingId) setPendingDelete(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-dialog-title"
+            className="w-full max-w-md rounded-2xl border border-line bg-card p-6 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2
+              id="delete-dialog-title"
+              className="font-display text-3xl leading-none text-ink"
+            >
+              Delete this memory?
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-muted">
+              “{pendingDelete.caption ?? pendingDelete.id}” will be permanently
+              removed from the gallery. This cannot be undone.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                disabled={deletingId === pendingDelete.id}
+                className="rounded-full border border-line px-4 py-2 text-sm font-medium text-muted transition hover:border-ink/40 hover:text-ink disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDelete()}
+                disabled={deletingId === pendingDelete.id}
+                className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-60"
+              >
+                {deletingId === pendingDelete.id
+                  ? "Deleting…"
+                  : "Delete memory"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

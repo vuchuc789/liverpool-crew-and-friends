@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GalleryMedia } from "@/lib/media";
@@ -477,7 +483,7 @@ describe("AdminClient", () => {
     expect(screen.queryByText("beach.jpg")).toBeNull();
   });
 
-  it("deletes media and removes it from the list", async () => {
+  it("confirms before deleting media and removes it from the list", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch((method, url) => {
       if (method === "GET" && url === "/api/admin/session") {
@@ -494,6 +500,13 @@ describe("AdminClient", () => {
       return jsonResponse({ error: "not found" }, 404);
     });
 
+    const deleteCalls = () =>
+      fetchMock.mock.calls.filter(
+        ([input, init]) =>
+          String(input) === "/api/media/m1" &&
+          (init?.method ?? "GET").toUpperCase() === "DELETE",
+      ).length;
+
     render(<AdminClient />);
 
     const deleteButton = await screen.findByRole("button", {
@@ -501,15 +514,24 @@ describe("AdminClient", () => {
     });
     await user.click(deleteButton);
 
+    let dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Delete this memory?")).toBeTruthy();
+    expect(deleteCalls()).toBe(0);
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(deleteCalls()).toBe(0);
+
+    await user.click(deleteButton);
+    dialog = screen.getByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete memory" }),
+    );
+
     await waitFor(() => {
       expect(screen.queryByText("Delete me")).toBeNull();
     });
-    expect(
-      fetchMock.mock.calls.some(
-        ([input, init]) =>
-          String(input) === "/api/media/m1" &&
-          (init?.method ?? "GET").toUpperCase() === "DELETE",
-      ),
-    ).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(deleteCalls()).toBe(1);
   });
 });
