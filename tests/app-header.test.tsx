@@ -49,7 +49,7 @@ describe("AppHeader", () => {
     expect(document.querySelector('a[href="/manage"]')).toBeNull();
     expect(document.querySelector('a[href="/admin"]')).toBeNull();
     expect(screen.getByText("Member User")).toBeTruthy();
-    expect(screen.getByText("member@example.com")).toBeTruthy();
+    expect(screen.queryByText("member@example.com")).toBeNull();
     expect(screen.getByTestId("sign-out").getAttribute("data-variant")).toBe(
       "text",
     );
