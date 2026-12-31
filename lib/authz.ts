@@ -7,6 +7,7 @@ export type SessionUser = {
   id: string;
   email: string;
   name: string;
+  nickname: string | null;
   image: string | null;
   role: Role;
 };
@@ -17,6 +18,7 @@ type RawSession =
         id: string;
         email: string;
         name: string;
+        nickname?: string | null;
         image?: string | null;
         role?: string | null;
       };
@@ -30,10 +32,12 @@ export function toSessionUser(session: RawSession): SessionUser | null {
   }
   const raw = session.user;
   const email = normalizeEmail(raw.email);
+  const nickname = raw.nickname?.trim() || null;
   return {
     id: raw.id,
     email,
     name: raw.name,
+    nickname,
     image: raw.image ?? null,
     role: effectiveRole({ email, role: raw.role ?? "guest" }),
   };

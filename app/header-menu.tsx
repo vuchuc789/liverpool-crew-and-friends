@@ -9,11 +9,19 @@ export function HeaderMenu() {
   const pathname = usePathname();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
-  const current = pathname.startsWith("/games") ? "games" : "/";
+  const current = pathname.startsWith("/profile")
+    ? "/profile"
+    : pathname.startsWith("/games")
+      ? "games"
+      : "/";
 
   async function handleChange(value: string) {
     if (value === "/") {
       router.push("/");
+      return;
+    }
+    if (value === "/profile") {
+      router.push("/profile");
       return;
     }
     if (value !== "sign-out" || signingOut) return;
@@ -40,6 +48,7 @@ export function HeaderMenu() {
         className="w-auto shrink-0 rounded-full border border-line bg-card/60 px-3 py-2 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-60"
       >
         <option value="/">Gallery</option>
+        <option value="/profile">Nickname</option>
         <option value="games" disabled>
           Games — Soon
         </option>

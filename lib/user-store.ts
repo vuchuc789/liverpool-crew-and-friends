@@ -70,3 +70,13 @@ export async function updateUserRole(
     .returning(userSummaryColumns);
   return row ? toUserSummary(row) : null;
 }
+
+export async function updateUserNickname(
+  id: string,
+  nickname: string | null,
+): Promise<void> {
+  await getDb()
+    .update(user)
+    .set({ nickname, updatedAt: new Date() })
+    .where(eq(user.id, id));
+}

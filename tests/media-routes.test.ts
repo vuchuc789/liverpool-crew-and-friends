@@ -59,6 +59,7 @@ function user(role: SessionUser["role"], id = `${role}-1`): SessionUser {
     id,
     email: `${role}@example.com`,
     name: role,
+    nickname: null,
     image: null,
     role,
   };

@@ -57,6 +57,11 @@ function createAuth() {
           defaultValue: "guest",
           input: false,
         },
+        nickname: {
+          type: "string",
+          required: false,
+          input: false,
+        },
       },
     },
     databaseHooks: {

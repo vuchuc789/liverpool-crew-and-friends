@@ -32,6 +32,9 @@ describe("UserMenu", () => {
     render(<UserMenu name="Member User" />);
 
     await user.click(screen.getByRole("button", { name: "Member User" }));
+    expect(
+      screen.getByRole("link", { name: "Set nickname" }).getAttribute("href"),
+    ).toBe("/profile");
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
     expect(performSignOutMock).toHaveBeenCalledTimes(1);

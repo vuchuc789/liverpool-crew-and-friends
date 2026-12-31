@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { performSignOut } from "@/app/sign-out-button";
@@ -79,6 +80,13 @@ export function UserMenu({ name }: { name: string }) {
 
       {open ? (
         <div className="absolute top-full right-0 z-50 mt-2 min-w-32 rounded-xl border border-line bg-card p-1 shadow-xl">
+          <Link
+            href="/profile"
+            onClick={() => setOpen(false)}
+            className="block w-full rounded-lg px-3 py-2 text-left text-xs text-ink transition hover:bg-pill"
+          >
+            Set nickname
+          </Link>
           <button
             type="button"
             disabled={signingOut}

@@ -28,6 +28,7 @@ function makeUser(overrides: Partial<SessionUser>): SessionUser {
     id: "u1",
     email: "member@example.com",
     name: "Member User",
+    nickname: null,
     image: null,
     role: "member",
     ...overrides,
@@ -48,6 +49,12 @@ describe("AppHeader", () => {
     expect(screen.getByTestId("user-menu").textContent).toBe("Member User");
     expect(screen.queryByText("member@example.com")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+  });
+
+  it("shows the nickname instead of the Google name when set", () => {
+    render(<AppHeader user={makeUser({ nickname: "Nick" })} />);
+
+    expect(screen.getByTestId("user-menu").textContent).toBe("Nick");
   });
 
   it("does not expose admin or manage links to admins in the header", () => {

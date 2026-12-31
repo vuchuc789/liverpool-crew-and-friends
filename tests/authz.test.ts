@@ -48,9 +48,23 @@ describe("toSessionUser", () => {
       id: "u1",
       email: "a@b.com",
       name: "A",
+      nickname: null,
       image: null,
       role: "guest",
     });
+  });
+
+  it("trims a nickname and maps blank nicknames to null", () => {
+    expect(
+      toSessionUser({
+        user: { id: "u1", email: "a@b.com", name: "A", nickname: "  Nick  " },
+      })?.nickname,
+    ).toBe("Nick");
+    expect(
+      toSessionUser({
+        user: { id: "u1", email: "a@b.com", name: "A", nickname: "   " },
+      })?.nickname,
+    ).toBeNull();
   });
 
   it("treats the protected admin email as admin regardless of stored role", () => {
@@ -63,6 +77,7 @@ describe("toSessionUser", () => {
       id: "u1",
       email: "a@b.com",
       name: "A",
+      nickname: null,
       image: null,
       role: "admin",
     });
@@ -86,6 +101,7 @@ describe("getRequestUser", () => {
       id: "u1",
       email: "a@b.com",
       name: "A",
+      nickname: null,
       image: "https://img",
       role: "member",
     });
@@ -110,6 +126,7 @@ describe("getSessionUser", () => {
       id: "u1",
       email: "a@b.com",
       name: "A",
+      nickname: null,
       image: null,
       role: "guest",
     });

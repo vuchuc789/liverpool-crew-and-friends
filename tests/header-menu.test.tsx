@@ -39,6 +39,15 @@ beforeEach(() => {
 });
 
 describe("HeaderMenu", () => {
+  it("navigates to the nickname page from the menu", async () => {
+    const user = userEvent.setup();
+    render(<HeaderMenu />);
+
+    await user.selectOptions(screen.getByLabelText("Menu"), "/profile");
+
+    expect(pushMock).toHaveBeenCalledWith("/profile");
+  });
+
   it("offers sign out as a menu option for small screens", async () => {
     const user = userEvent.setup();
     render(<HeaderMenu />);
