@@ -79,86 +79,60 @@ export function ThemeSwitcher() {
 
   return (
     <div ref={containerRef} className="relative flex shrink-0 items-center">
-      <div
-        className="hidden items-center gap-1.5 rounded-full border border-line bg-card/60 p-1.5 sm:flex"
-        role="group"
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
         aria-label="Theme"
+        aria-haspopup="true"
+        aria-expanded={open}
+        className="flex items-center gap-1.5 rounded-full border border-line bg-card/60 p-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        {themes.map((item) => {
-          const active = theme === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => choose(item.id)}
-              title={item.label}
-              aria-label={`${item.label} theme`}
-              aria-pressed={active}
-              className={`size-5 rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                active ? "scale-110 border-ink/60" : "border-line hover:scale-110"
-              }`}
-              style={{ backgroundColor: item.swatch }}
-            />
-          );
-        })}
-      </div>
-
-      <div className="relative sm:hidden">
-        <button
-          type="button"
-          onClick={() => setOpen((current) => !current)}
-          aria-label="Theme"
-          aria-haspopup="true"
-          aria-expanded={open}
-          className="flex items-center gap-1.5 rounded-full border border-line bg-card/60 p-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        <span
+          aria-hidden
+          className="size-5 rounded-full border border-ink/30"
+          style={{ backgroundColor: activeTheme.swatch }}
+        />
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={`size-3.5 text-muted transition ${open ? "rotate-180" : ""}`}
+          aria-hidden
         >
-          <span
-            aria-hidden
-            className="size-5 rounded-full border border-ink/30"
-            style={{ backgroundColor: activeTheme.swatch }}
-          />
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={`size-3.5 text-muted transition ${open ? "rotate-180" : ""}`}
-            aria-hidden
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </button>
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
 
-        {open ? (
-          <div
-            role="group"
-            aria-label="Theme options"
-            className="absolute top-full right-0 z-50 mt-2 flex flex-col items-center gap-2 rounded-2xl border border-line bg-card p-2 shadow-xl"
-          >
-            {themes.map((item) => {
-              const active = theme === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => choose(item.id)}
-                  title={item.label}
-                  aria-label={`${item.label} theme option`}
-                  aria-pressed={active}
-                  className={`size-6 rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                    active
-                      ? "scale-110 border-ink/60"
-                      : "border-line hover:scale-110"
-                  }`}
-                  style={{ backgroundColor: item.swatch }}
-                />
-              );
-            })}
-          </div>
-        ) : null}
-      </div>
+      {open ? (
+        <div
+          role="group"
+          aria-label="Theme options"
+          className="absolute top-full right-0 z-50 mt-2 flex flex-col items-center gap-2 rounded-2xl border border-line bg-card p-2 shadow-xl"
+        >
+          {themes.map((item) => {
+            const active = theme === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => choose(item.id)}
+                title={item.label}
+                aria-label={`${item.label} theme`}
+                aria-pressed={active}
+                className={`size-6 rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  active
+                    ? "scale-110 border-ink/60"
+                    : "border-line hover:scale-110"
+                }`}
+                style={{ backgroundColor: item.swatch }}
+              />
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
