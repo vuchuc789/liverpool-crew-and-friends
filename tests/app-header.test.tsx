@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/authz";
 
 vi.mock("@/app/sign-out-button", () => ({
-  SignOutButton: () => <button type="button">Sign out</button>,
+  SignOutButton: ({ variant }: { variant?: string }) => (
+    <span data-testid="sign-out" data-variant={variant}>
+      Sign out
+    </span>
+  ),
+  performSignOut: vi.fn(),
 }));
 
 vi.mock("@/app/theme-switcher", () => ({
@@ -45,7 +50,9 @@ describe("AppHeader", () => {
     expect(document.querySelector('a[href="/admin"]')).toBeNull();
     expect(screen.getByText("Member User")).toBeTruthy();
     expect(screen.getByText("member@example.com")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.getByTestId("sign-out").getAttribute("data-variant")).toBe(
+      "text",
+    );
   });
 
   it("does not expose admin or manage links to admins in the header", () => {

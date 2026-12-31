@@ -43,10 +43,10 @@ export function AppHeader({ user }: AppHeaderProps): JSX.Element {
           <div className="hidden text-right sm:block">
             <p className="text-xs font-medium text-ink">{user.name}</p>
             <p className="text-[11px] text-muted">{user.email}</p>
+            <SignOutButton variant="text" />
           </div>
 
           <ThemeSwitcher />
-          <SignOutButton />
         </div>
       </div>
     </header>

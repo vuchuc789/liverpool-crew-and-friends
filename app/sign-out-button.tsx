@@ -27,7 +27,22 @@ function getSignOutErrorMessage(result: unknown): string | null {
   return SIGN_OUT_ERROR;
 }
 
-export function SignOutButton() {
+export async function performSignOut(): Promise<string | null> {
+  try {
+    const result = await authClient.signOut();
+    return getSignOutErrorMessage(result);
+  } catch (caught) {
+    return caught instanceof Error && caught.message
+      ? caught.message
+      : SIGN_OUT_ERROR;
+  }
+}
+
+export function SignOutButton({
+  variant = "button",
+}: {
+  variant?: "button" | "text";
+} = {}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,24 +50,35 @@ export function SignOutButton() {
   async function handleSignOut() {
     setPending(true);
     setError(null);
-    try {
-      const result = await authClient.signOut();
-      const message = getSignOutErrorMessage(result);
-      if (message) {
-        setError(message);
-        return;
-      }
-      router.push("/login");
-      router.refresh();
-    } catch (caught) {
-      setError(
-        caught instanceof Error && caught.message
-          ? caught.message
-          : SIGN_OUT_ERROR,
-      );
-    } finally {
+    const message = await performSignOut();
+    if (message) {
+      setError(message);
       setPending(false);
+      return;
     }
+    router.push("/login");
+    router.refresh();
+    setPending(false);
+  }
+
+  if (variant === "text") {
+    return (
+      <div className="mt-0.5 text-right">
+        <button
+          type="button"
+          disabled={pending}
+          onClick={handleSignOut}
+          className="text-[11px] text-muted underline underline-offset-2 transition hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {pending ? "Signing out…" : "Sign out"}
+        </button>
+        {error ? (
+          <p role="alert" className="mt-1 text-[10px] text-accent">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
   }
 
   return (
