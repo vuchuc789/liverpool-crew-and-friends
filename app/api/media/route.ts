@@ -1,15 +1,39 @@
-import { isAdminRequest } from "@/lib/auth";
+import { getRequestUser, type SessionUser } from "@/lib/authz";
 import { createMediaSchema } from "@/lib/media";
-import { createMedia, listMedia } from "@/lib/media-store";
+import { createMedia, listMedia, listMediaByOwner } from "@/lib/media-store";
 
-export async function GET() {
-  const items = await listMedia();
+async function requireMemberApi(
+  request: Request,
+): Promise<{ user: SessionUser } | { response: Response }> {
+  const user = await getRequestUser(request);
+  if (!user) {
+    return {
+      response: Response.json({ error: "Unauthorized" }, { status: 401 }),
+    };
+  }
+  if (user.role === "guest") {
+    return { response: Response.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return { user };
+}
+
+export async function GET(request: Request) {
+  const auth = await requireMemberApi(request);
+  if ("response" in auth) {
+    return auth.response;
+  }
+
+  const items =
+    auth.user.role === "admin"
+      ? await listMedia()
+      : await listMediaByOwner(auth.user.id);
   return Response.json({ items });
 }
 
 export async function POST(request: Request) {
-  if (!isAdminRequest(request, process.env.ADMIN_SECRET)) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireMemberApi(request);
+  if ("response" in auth) {
+    return auth.response;
   }
 
   let body: unknown;
@@ -27,6 +51,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const item = await createMedia(parsed.data);
+  const item = await createMedia(parsed.data, auth.user.id);
   return Response.json({ item }, { status: 201 });
 }

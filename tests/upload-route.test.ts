@@ -1,19 +1,42 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/upload/route";
-import { createAdminSessionToken } from "@/lib/auth";
+import type { SessionUser } from "@/lib/authz";
 import { MAX_UPLOAD_BYTES } from "@/lib/media";
 
-const { handleUploadMock } = vi.hoisted(() => ({
+const { handleUploadMock, getRequestUserMock } = vi.hoisted(() => ({
   handleUploadMock: vi.fn(),
+  getRequestUserMock: vi.fn(),
 }));
 
 vi.mock("@vercel/blob/client", () => ({
   handleUpload: handleUploadMock,
 }));
 
+vi.mock("@/lib/authz", () => ({
+  getRequestUser: getRequestUserMock,
+}));
+
+function user(role: SessionUser["role"]): SessionUser {
+  return {
+    id: `${role}-1`,
+    email: `${role}@example.com`,
+    name: role,
+    image: null,
+    role,
+  };
+}
+
+function uploadRequest(headers: Record<string, string> = {}) {
+  return new Request("http://x/api/upload", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify({ type: "blob.generate-client-token", payload: {} }),
+  });
+}
+
 describe("POST /api/upload", () => {
   beforeEach(() => {
-    vi.stubEnv("ADMIN_SECRET", "test-secret");
+    getRequestUserMock.mockReset();
     handleUploadMock.mockReset();
     handleUploadMock.mockImplementation(
       async ({ onBeforeGenerateToken, onUploadCompleted }) => {
@@ -32,31 +55,25 @@ describe("POST /api/upload", () => {
     vi.unstubAllEnvs();
   });
 
-  it("rejects requests without the admin cookie", async () => {
-    const response = await POST(
-      new Request("http://x/api/upload", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ type: "blob.generate-client-token", payload: {} }),
-      }),
-    );
+  it("returns 401 without a session", async () => {
+    getRequestUserMock.mockResolvedValue(null);
+    const response = await POST(uploadRequest());
 
     expect(response.status).toBe(401);
     expect(handleUploadMock).not.toHaveBeenCalled();
   });
 
-  it("returns upload token options for an authenticated admin", async () => {
-    const token = createAdminSessionToken("test-secret");
-    const response = await POST(
-      new Request("http://x/api/upload", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          cookie: `lcf_admin=${token}`,
-        },
-        body: JSON.stringify({ type: "blob.generate-client-token", payload: {} }),
-      }),
-    );
+  it("returns 403 for a guest", async () => {
+    getRequestUserMock.mockResolvedValue(user("guest"));
+    const response = await POST(uploadRequest());
+
+    expect(response.status).toBe(403);
+    expect(handleUploadMock).not.toHaveBeenCalled();
+  });
+
+  it("returns upload token options for a member", async () => {
+    getRequestUserMock.mockResolvedValue(user("member"));
+    const response = await POST(uploadRequest());
 
     expect(response.status).toBe(200);
     expect(handleUploadMock).toHaveBeenCalledTimes(1);
@@ -67,18 +84,21 @@ describe("POST /api/upload", () => {
     expect(body.token.addRandomSuffix).toBe(true);
   });
 
+  it("returns upload token options for an admin", async () => {
+    getRequestUserMock.mockResolvedValue(user("admin"));
+    const response = await POST(uploadRequest());
+
+    expect(response.status).toBe(200);
+    expect(handleUploadMock).toHaveBeenCalledTimes(1);
+    const body = await response.json();
+    expect(body.token.allowedContentTypes).toEqual(["image/*", "video/*"]);
+    expect(body.token.maximumSizeInBytes).toBe(MAX_UPLOAD_BYTES);
+    expect(body.token.addRandomSuffix).toBe(true);
+  });
+
   it("does not register an upload-completed callback on the client token", async () => {
-    const token = createAdminSessionToken("test-secret");
-    const response = await POST(
-      new Request("http://x/api/upload", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          cookie: `lcf_admin=${token}`,
-        },
-        body: JSON.stringify({ type: "blob.generate-client-token", payload: {} }),
-      }),
-    );
+    getRequestUserMock.mockResolvedValue(user("member"));
+    const response = await POST(uploadRequest());
 
     expect(response.status).toBe(200);
     const options = handleUploadMock.mock.calls[0][0];
@@ -88,6 +108,7 @@ describe("POST /api/upload", () => {
   });
 
   it("rejects an unauthenticated blob.upload-completed event", async () => {
+    getRequestUserMock.mockResolvedValue(null);
     const response = await POST(
       new Request("http://x/api/upload", {
         method: "POST",

@@ -35,10 +35,23 @@ export async function listMedia(): Promise<GalleryMedia[]> {
   return rows.map(toGalleryMedia);
 }
 
-export async function createMedia(input: CreateMediaInput): Promise<GalleryMedia> {
+export async function listMediaByOwner(ownerId: string): Promise<GalleryMedia[]> {
+  const rows = await getDb()
+    .select()
+    .from(media)
+    .where(eq(media.ownerId, ownerId))
+    .orderBy(desc(media.takenAt), desc(media.createdAt));
+  return rows.map(toGalleryMedia);
+}
+
+export async function createMedia(
+  input: CreateMediaInput,
+  ownerId: string,
+): Promise<GalleryMedia> {
   const [row] = await getDb()
     .insert(media)
     .values({
+      ownerId,
       blobUrl: input.blobUrl,
       pathname: input.pathname,
       contentType: input.contentType,
@@ -59,12 +72,18 @@ export async function createMedia(input: CreateMediaInput): Promise<GalleryMedia
 
 export async function findMediaForDeletion(
   id: string,
-): Promise<{ id: string; pathname: string; posterPathname: string | null } | null> {
+): Promise<{
+  id: string;
+  pathname: string;
+  posterPathname: string | null;
+  ownerId: string | null;
+} | null> {
   const [row] = await getDb()
     .select({
       id: media.id,
       pathname: media.pathname,
       posterPathname: media.posterPathname,
+      ownerId: media.ownerId,
     })
     .from(media)
     .where(eq(media.id, id));
