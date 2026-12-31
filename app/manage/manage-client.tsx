@@ -16,7 +16,12 @@ import {
   type CreateMediaInput,
   type GalleryMedia,
 } from "@/lib/media";
+import { mediaPathPrefix, posterPathPrefix } from "@/lib/upload-paths";
 import { captureVideoMetadata } from "./capture-video-poster";
+
+type ManageClientProps = {
+  userId: string;
+};
 
 type SelectedFile = {
   id: string;
@@ -64,14 +69,7 @@ async function readError(response: Response, fallback: string) {
   return fallback;
 }
 
-export function AdminClient(): JSX.Element {
-  const [status, setStatus] = useState<"checking" | "locked" | "ready">(
-    "checking",
-  );
-  const [secret, setSecret] = useState("");
-  const [loginError, setLoginError] = useState<string | null>(null);
-  const [signingIn, setSigningIn] = useState(false);
-
+export function ManageClient({ userId }: ManageClientProps): JSX.Element {
   const [items, setItems] = useState<GalleryMedia[]>([]);
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -92,33 +90,6 @@ export function AdminClient(): JSX.Element {
   const fileIdRef = useRef(0);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function checkSession() {
-      try {
-        const response = await fetch("/api/admin/session");
-        if (!response.ok) {
-          throw new Error("Session check failed");
-        }
-        const data = (await response.json()) as { authenticated?: boolean };
-        if (!cancelled) {
-          setStatus(data.authenticated ? "ready" : "locked");
-        }
-      } catch {
-        if (!cancelled) {
-          setStatus("locked");
-        }
-      }
-    }
-
-    void checkSession();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (status !== "ready") return;
     let cancelled = false;
 
     async function loadMedia() {
@@ -150,47 +121,7 @@ export function AdminClient(): JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [status]);
-
-  async function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSigningIn(true);
-    setLoginError(null);
-    try {
-      const response = await fetch("/api/admin/login", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ secret }),
-      });
-      if (response.status === 401) {
-        setLoginError("Incorrect secret");
-        return;
-      }
-      if (!response.ok) {
-        setLoginError("Unable to sign in");
-        return;
-      }
-      setSecret("");
-      setStatus("ready");
-    } catch {
-      setLoginError("Unable to sign in");
-    } finally {
-      setSigningIn(false);
-    }
-  }
-
-  async function handleLogout() {
-    try {
-      await fetch("/api/admin/logout", { method: "POST" });
-    } catch {
-      // Logging out client-side still locks the UI even if the request fails.
-    }
-    setItems([]);
-    setSelectedFiles([]);
-    setLocation("");
-    setEvent("");
-    setStatus("locked");
-  }
+  }, []);
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
@@ -252,9 +183,9 @@ export function AdminClient(): JSX.Element {
             ? await captureVideoMetadata(file)
             : null;
 
-        const pathname = `memories/${crypto.randomUUID()}-${sanitizeFileName(
-          file.name,
-        )}`;
+        const pathname = `${mediaPathPrefix(
+          userId,
+        )}${crypto.randomUUID()}-${sanitizeFileName(file.name)}`;
         const uploadedFile = await upload(pathname, file, {
           access: "public",
           handleUploadUrl: "/api/upload",
@@ -274,7 +205,9 @@ export function AdminClient(): JSX.Element {
         let posterUrl: string | null = null;
         let posterPathname: string | null = null;
         if (videoMetadata?.posterBlob) {
-          const posterPath = `posters/${crypto.randomUUID()}.jpg`;
+          const posterPath = `${posterPathPrefix(
+            userId,
+          )}${crypto.randomUUID()}.jpg`;
           const uploadedPoster = await upload(
             posterPath,
             videoMetadata.posterBlob,
@@ -371,70 +304,8 @@ export function AdminClient(): JSX.Element {
     setPendingDelete(null);
   }
 
-  if (status === "checking") {
-    return (
-      <p role="status" className="text-sm text-muted">
-        Checking admin session…
-      </p>
-    );
-  }
-
-  if (status === "locked") {
-    return (
-      <form
-        onSubmit={handleLogin}
-        className="space-y-5 rounded-2xl border border-line bg-card p-6"
-      >
-        <div className="space-y-2">
-          <label
-            htmlFor="admin-secret"
-            className="block text-sm font-medium text-ink"
-          >
-            Admin secret
-          </label>
-          <input
-            id="admin-secret"
-            type="password"
-            autoComplete="current-password"
-            value={secret}
-            onChange={(event) => setSecret(event.target.value)}
-            required
-            className="w-full rounded-xl border border-line bg-page px-4 py-2.5 text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30"
-          />
-        </div>
-
-        {loginError ? (
-          <p role="alert" className="text-sm text-accent">
-            {loginError}
-          </p>
-        ) : null}
-
-        <button
-          type="submit"
-          disabled={signingIn}
-          className="inline-flex items-center justify-center rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-60"
-        >
-          {signingIn ? "Signing in…" : "Sign in"}
-        </button>
-      </form>
-    );
-  }
-
   return (
     <div className="space-y-10">
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-sm text-muted">
-          Signed in as the gallery admin.
-        </p>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="rounded-full border border-line bg-card px-4 py-2 text-sm font-medium text-ink transition hover:border-accent/60"
-        >
-          Log out
-        </button>
-      </div>
-
       <form
         onSubmit={handleUpload}
         className="space-y-5 rounded-2xl border border-line bg-card p-6"

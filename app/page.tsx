@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { AppHeader } from "@/app/app-header";
+import { requireMember } from "@/lib/authz";
 import { listMedia } from "@/lib/media-store";
 import { Gallery } from "./gallery";
-import { HeaderMenu } from "./header-menu";
-import { ThemeSwitcher } from "./theme-switcher";
 
 function GallerySkeleton() {
   return (
@@ -37,65 +37,71 @@ function GallerySkeleton() {
   );
 }
 
-async function GalleryContent() {
+export async function GalleryContent() {
   await connection();
+  const user = await requireMember();
   const items = await listMedia();
   const photoCount = items.filter((m) => m.type === "photo").length;
   const videoCount = items.filter((m) => m.type === "video").length;
 
   return (
     <>
-      <section className="flex flex-col gap-8 py-12 sm:py-16 lg:flex-row lg:items-end lg:justify-between">
-        <div className="max-w-2xl">
-          <h1 className="font-display text-6xl leading-[0.9] tracking-tight text-ink sm:text-7xl lg:text-8xl">
-            Good times,
-            <br />
-            <span className="text-accent italic">kept close.</span>
-          </h1>
-          <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted">
-            Photos and videos from the Liverpool crew — the nights out, the
-            match days, the quiet Sunday afternoons, and everything in between.
-          </p>
-        </div>
+      <AppHeader user={user} />
 
-        <div className="flex flex-wrap items-end gap-3 lg:flex-col lg:items-end">
-          <div className="flex gap-6 rounded-2xl border border-line bg-card/60 px-5 py-4">
-            <div>
-              <p className="font-display text-3xl leading-none text-ink">
-                {photoCount}
-              </p>
-              <p className="mt-1 text-xs text-muted">Photos</p>
-            </div>
-            <div className="w-px bg-line" />
-            <div>
-              <p className="font-display text-3xl leading-none text-ink">
-                {videoCount}
-              </p>
-              <p className="mt-1 text-xs text-muted">Videos</p>
-            </div>
+      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 pb-20 sm:px-6 lg:px-8">
+        <section className="flex flex-col gap-8 py-12 sm:py-16 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-2xl">
+            <h1 className="font-display text-6xl leading-[0.9] tracking-tight text-ink sm:text-7xl lg:text-8xl">
+              Good times,
+              <br />
+              <span className="text-accent italic">kept close.</span>
+            </h1>
+            <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted">
+              Photos and videos from the Liverpool crew — the nights out, the
+              match days, the quiet Sunday afternoons, and everything in
+              between.
+            </p>
           </div>
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition hover:opacity-90"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="size-4"
-              aria-hidden
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            Add a memory
-          </Link>
-        </div>
-      </section>
 
-      <Gallery items={items} />
+          <div className="flex flex-wrap items-end gap-3 lg:flex-col lg:items-end">
+            <div className="flex gap-6 rounded-2xl border border-line bg-card/60 px-5 py-4">
+              <div>
+                <p className="font-display text-3xl leading-none text-ink">
+                  {photoCount}
+                </p>
+                <p className="mt-1 text-xs text-muted">Photos</p>
+              </div>
+              <div className="w-px bg-line" />
+              <div>
+                <p className="font-display text-3xl leading-none text-ink">
+                  {videoCount}
+                </p>
+                <p className="mt-1 text-xs text-muted">Videos</p>
+              </div>
+            </div>
+            <Link
+              href="/manage"
+              className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition hover:opacity-90"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="size-4"
+                aria-hidden
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Add a memory
+            </Link>
+          </div>
+        </section>
+
+        <Gallery items={items} />
+      </main>
     </>
   );
 }
@@ -108,43 +114,15 @@ export default function Home() {
         className="theme-glow pointer-events-none absolute inset-x-0 top-0 -z-0 h-[520px]"
       />
 
-      <header className="sticky top-0 z-40 border-b border-line bg-page/80 backdrop-blur-xl">
-        <div className="mx-auto flex min-h-16 w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:h-16 sm:flex-nowrap sm:px-6 sm:py-0 lg:px-8">
-          <Link href="/" className="flex shrink-0 items-center gap-2.5">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-accent font-display text-lg leading-none text-accent-ink">
-              LC
-            </span>
-            <span className="font-display text-xl leading-none text-ink">
-              Liverpool Crew <span className="text-muted">&amp; Friends</span>
-            </span>
-          </Link>
-
-          <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:justify-start sm:gap-4">
-            <nav className="hidden items-center gap-1 text-sm sm:flex">
-              <Link
-                href="/"
-                className="rounded-full bg-pill px-3 py-1.5 font-medium text-ink"
-              >
-                Gallery
-              </Link>
-              <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-muted">
-                Games
-                <span className="rounded-full bg-pill px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
-                  Soon
-                </span>
-              </span>
-            </nav>
-            <HeaderMenu />
-            <ThemeSwitcher />
-          </div>
-        </div>
-      </header>
-
-      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 pb-20 sm:px-6 lg:px-8">
-        <Suspense fallback={<GallerySkeleton />}>
-          <GalleryContent />
-        </Suspense>
-      </main>
+      <Suspense
+        fallback={
+          <main className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-20 sm:px-6 lg:px-8">
+            <GallerySkeleton />
+          </main>
+        }
+      >
+        <GalleryContent />
+      </Suspense>
 
       <footer className="relative z-10 border-t border-line">
         <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-2 px-4 py-8 text-xs text-muted sm:flex-row sm:px-6 lg:px-8">

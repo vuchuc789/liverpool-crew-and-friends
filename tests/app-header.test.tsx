@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { SessionUser } from "@/lib/authz";
+
+vi.mock("@/app/theme-switcher", () => ({
+  ThemeSwitcher: () => <div data-testid="theme-switcher" />,
+}));
+
+vi.mock("@/app/user-menu", () => ({
+  UserMenu: ({ name }: { name: string }) => (
+    <div data-testid="user-menu">{name}</div>
+  ),
+}));
+
+vi.mock("@/app/header-menu", () => ({
+  HeaderMenu: ({ name }: { name: string }) => (
+    <div data-testid="header-menu">{name}</div>
+  ),
+}));
+
+import { AppHeader } from "@/app/app-header";
+
+function makeUser(overrides: Partial<SessionUser>): SessionUser {
+  return {
+    id: "u1",
+    email: "member@example.com",
+    name: "Member User",
+    nickname: null,
+    image: null,
+    role: "member",
+    ...overrides,
+  };
+}
+
+describe("AppHeader", () => {
+  it("shows member navigation links, user details, and sign out", () => {
+    render(<AppHeader user={makeUser({})} />);
+
+    expect(screen.getByRole("link", { name: "Gallery" }).getAttribute("href")).toBe(
+      "/",
+    );
+    expect(screen.queryByRole("link", { name: "Add a memory" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
+    expect(document.querySelector('a[href="/manage"]')).toBeNull();
+    expect(document.querySelector('a[href="/admin"]')).toBeNull();
+    expect(screen.getByTestId("user-menu").textContent).toBe("Member User");
+    expect(screen.queryByText("member@example.com")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+  });
+
+  it("shows the nickname instead of the Google name when set", () => {
+    render(<AppHeader user={makeUser({ nickname: "Nick" })} />);
+
+    expect(screen.getByTestId("user-menu").textContent).toBe("Nick");
+    expect(screen.getByTestId("header-menu").textContent).toBe("Nick");
+  });
+
+  it("does not expose admin or manage links to admins in the header", () => {
+    render(
+      <AppHeader
+        user={makeUser({
+          email: "admin@example.com",
+          name: "Admin User",
+          role: "admin",
+        })}
+      />,
+    );
+
+    expect(screen.queryByRole("link", { name: "Add a memory" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
+    expect(document.querySelector('a[href="/admin"]')).toBeNull();
+    expect(document.querySelector('a[href="/manage"]')).toBeNull();
+  });
+});

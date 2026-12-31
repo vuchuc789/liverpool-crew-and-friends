@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { captureVideoMetadata } from "@/app/admin/capture-video-poster";
+import { captureVideoMetadata } from "@/app/manage/capture-video-poster";
 
 const createObjectURL = vi.fn(() => "blob:test-video");
 const revokeObjectURL = vi.fn();

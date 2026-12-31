@@ -1,25 +1,42 @@
 import Link from "next/link";
-import { AdminClient } from "./admin-client";
+import { connection } from "next/server";
+import { AppHeader } from "@/app/app-header";
+import { requireAdmin } from "@/lib/authz";
+import { UsersClient } from "./users/users-client";
 
-export default function AdminPage() {
+export const instant = false;
+
+export default async function AdminPage() {
+  await connection();
+  const user = await requireAdmin();
+
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col px-6 py-12 sm:py-16">
-      <Link href="/" className="mb-8 text-sm text-muted transition hover:text-ink">
-        ← Back to gallery
-      </Link>
-      <p className="mb-3 text-[11px] font-medium tracking-[0.18em] text-muted uppercase">
-        Admin
-      </p>
-      <h1 className="font-display text-5xl leading-none tracking-tight text-ink">
-        Add a memory
-      </h1>
-      <p className="mt-3 text-lg leading-relaxed text-muted">
-        Sign in with the admin secret to upload photos and videos, or remove
-        memories from the gallery.
-      </p>
-      <div className="mt-8">
-        <AdminClient />
-      </div>
-    </main>
+    <div className="relative min-h-full overflow-hidden">
+      <div
+        aria-hidden
+        className="theme-glow pointer-events-none absolute inset-x-0 top-0 -z-0 h-[520px]"
+      />
+      <AppHeader user={user} />
+      <main className="relative z-10 mx-auto flex w-full max-w-3xl flex-col px-6 py-12 sm:py-16">
+        <Link
+          href="/"
+          className="mb-8 text-sm text-muted transition hover:text-ink"
+        >
+          ← Back to gallery
+        </Link>
+        <p className="mb-3 text-[11px] font-medium tracking-[0.18em] text-muted uppercase">
+          Admin
+        </p>
+        <h1 className="font-display text-5xl leading-none tracking-tight text-ink">
+          Manage members
+        </h1>
+        <p className="mt-3 text-lg leading-relaxed text-muted">
+          Set who can upload memories and who can manage the crew.
+        </p>
+        <div className="mt-8">
+          <UsersClient />
+        </div>
+      </main>
+    </div>
   );
 }

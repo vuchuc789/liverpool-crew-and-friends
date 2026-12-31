@@ -14,6 +14,7 @@ describe("ThemeSwitcher", () => {
     const user = userEvent.setup();
     render(<ThemeSwitcher />);
 
+    await user.click(screen.getByRole("button", { name: "Theme" }));
     await user.click(
       screen.getByRole("button", { name: "Pastel pink theme" }),
     );
@@ -22,12 +23,14 @@ describe("ThemeSwitcher", () => {
     expect(localStorage.getItem("lcf-theme")).toBe("pink");
   });
 
-  it("marks the existing theme as pressed after effects", async () => {
+  it("marks the existing theme as pressed in the dropdown after effects", async () => {
     document.documentElement.dataset.theme = "yellow";
     localStorage.setItem("lcf-theme", "yellow");
 
+    const user = userEvent.setup();
     render(<ThemeSwitcher />);
 
+    await user.click(screen.getByRole("button", { name: "Theme" }));
     const yellow = await screen.findByRole("button", {
       name: "Pastel yellow theme",
       pressed: true,
@@ -35,24 +38,22 @@ describe("ThemeSwitcher", () => {
     expect(yellow).toBeTruthy();
   });
 
-  it("opens a color-swatch dropdown for small screens", async () => {
+  it("closes the color dropdown after selecting a theme", async () => {
     const user = userEvent.setup();
     render(<ThemeSwitcher />);
 
-    const trigger = screen.getByRole("button", { name: "Theme" });
+    await user.click(screen.getByRole("button", { name: "Theme" }));
     expect(
-      screen.queryByRole("button", { name: "Pastel yellow theme option" }),
-    ).toBeNull();
+      screen.queryByRole("button", { name: "Pastel yellow theme" }),
+    ).not.toBeNull();
 
-    await user.click(trigger);
     await user.click(
-      screen.getByRole("button", { name: "Pastel yellow theme option" }),
+      screen.getByRole("button", { name: "Pastel yellow theme" }),
     );
 
     expect(document.documentElement.dataset.theme).toBe("yellow");
-    expect(localStorage.getItem("lcf-theme")).toBe("yellow");
     expect(
-      screen.queryByRole("button", { name: "Pastel yellow theme option" }),
+      screen.queryByRole("button", { name: "Pastel yellow theme" }),
     ).toBeNull();
   });
 });
