@@ -92,6 +92,34 @@ After deploying, verify:
 Rotating `ADMIN_SECRET` in Vercel Project Settings invalidates all existing
 admin sessions; users must log in again with the new secret.
 
+## Deploying with GitHub Actions
+
+- `.github/workflows/ci.yml` runs lint, typecheck, tests, and build on pull
+  requests and pushes to `master`.
+- `.github/workflows/deploy.yml` runs on pushes to `master` or manually from the
+  Actions tab: it checks the code, runs `pnpm db:migrate` against production,
+  builds, and deploys the prebuilt output to Vercel.
+
+One-time GitHub setup:
+
+1. Create the Vercel project and connect Vercel Blob and Neon Postgres as
+   described above, and set `ADMIN_SECRET` in Vercel.
+2. Add these repository secrets under **Settings → Secrets and variables →
+   Actions**:
+   - `VERCEL_TOKEN` — Vercel account token (**Account Settings → Tokens**).
+   - `VERCEL_ORG_ID` — from `.vercel/project.json` after `vercel link`, or
+     **Project Settings → General**.
+   - `VERCEL_PROJECT_ID` — same.
+   - `PRODUCTION_DATABASE_URL` — Neon production connection string used only
+     for migrations (prefer the direct/unpooled URL with `?sslmode=require`).
+3. Disable Vercel's automatic Git deployments for the project (disconnect the
+   Git integration, or set **Ignored Build Step** to `exit 0`) so only the
+   GitHub Actions workflow deploys production.
+4. Merge to `master` or run **Deploy production** manually from the Actions
+   tab. The runtime variables (`BLOB_READ_WRITE_TOKEN`, `DATABASE_URL`,
+   `ADMIN_SECRET`) stay in Vercel Project Settings and are pulled by
+   `vercel pull` during the workflow.
+
 ## Security notes
 
 - Only requests with a valid `lcf_admin` session cookie (HMAC-SHA256 signed,
