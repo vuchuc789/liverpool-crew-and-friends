@@ -34,10 +34,7 @@ export default async function ManagePage() {
           Upload photos and videos, or remove memories from the gallery.
         </p>
         <div className="mt-8">
-          <ManageClient
-            role={user.role === "admin" ? "admin" : "member"}
-            userId={user.id}
-          />
+          <ManageClient userId={user.id} />
         </div>
       </main>
     </div>

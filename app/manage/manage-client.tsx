@@ -2,7 +2,6 @@
 
 import { upload } from "@vercel/blob/client";
 import Image from "next/image";
-import Link from "next/link";
 import {
   useEffect,
   useRef,
@@ -21,7 +20,6 @@ import { mediaPathPrefix, posterPathPrefix } from "@/lib/upload-paths";
 import { captureVideoMetadata } from "./capture-video-poster";
 
 type ManageClientProps = {
-  role: "member" | "admin";
   userId: string;
 };
 
@@ -71,7 +69,7 @@ async function readError(response: Response, fallback: string) {
   return fallback;
 }
 
-export function ManageClient({ role, userId }: ManageClientProps): JSX.Element {
+export function ManageClient({ userId }: ManageClientProps): JSX.Element {
   const [items, setItems] = useState<GalleryMedia[]>([]);
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -308,17 +306,6 @@ export function ManageClient({ role, userId }: ManageClientProps): JSX.Element {
 
   return (
     <div className="space-y-10">
-      {role === "admin" ? (
-        <div>
-          <Link
-            href="/admin/users"
-            className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-4 py-2 text-sm font-medium text-ink transition hover:border-accent/60"
-          >
-            Manage users
-          </Link>
-        </div>
-      ) : null}
-
       <form
         onSubmit={handleUpload}
         className="space-y-5 rounded-2xl border border-line bg-card p-6"

@@ -110,7 +110,7 @@ afterEach(() => {
 });
 
 describe("ManageClient", () => {
-  it("shows the users link for admins but not members", () => {
+  it("does not expose the hidden admin route in the manage UI", () => {
     stubFetch((method, url) => {
       if (method === "GET" && url === "/api/media") {
         return jsonResponse({ items: [] });
@@ -118,14 +118,10 @@ describe("ManageClient", () => {
       return jsonResponse({ error: "not found" }, 404);
     });
 
-    const { unmount } = render(<ManageClient role="member" userId="member-1" />);
+    render(<ManageClient userId="member-1" />);
     expect(screen.queryByRole("link", { name: "Manage users" })).toBeNull();
-    unmount();
-
-    render(<ManageClient role="admin" userId="admin-1" />);
-    expect(
-      screen.getByRole("link", { name: "Manage users" }).getAttribute("href"),
-    ).toBe("/admin/users");
+    expect(document.querySelector('a[href="/admin"]')).toBeNull();
+    expect(document.querySelector('a[href="/admin/users"]')).toBeNull();
   });
 
   it("loads existing media on mount and renders delete buttons", async () => {
@@ -140,7 +136,7 @@ describe("ManageClient", () => {
       return jsonResponse({ error: "not found" }, 404);
     });
 
-    render(<ManageClient role="member" userId="member-1" />);
+    render(<ManageClient userId="member-1" />);
 
     expect(await screen.findByText("Existing photo")).toBeTruthy();
     expect(screen.getByText("Existing video")).toBeTruthy();
@@ -191,7 +187,7 @@ describe("ManageClient", () => {
         makeUploadResult(pathname, options.contentType ?? file.type),
     );
 
-    const { container } = render(<ManageClient role="member" userId="member-1" />);
+    const { container } = render(<ManageClient userId="member-1" />);
     await screen.findByLabelText("Location");
 
     const photoA = new File(["aaa"], "beach.jpg", { type: "image/jpeg" });
@@ -296,7 +292,7 @@ describe("ManageClient", () => {
       makeUploadResult(pathname, file.type),
     );
 
-    const { container } = render(<ManageClient role="member" userId="member-1" />);
+    const { container } = render(<ManageClient userId="member-1" />);
     await screen.findByLabelText("Location");
 
     const video = new File(["video-bytes"], "clip.mp4", { type: "video/mp4" });
@@ -359,7 +355,7 @@ describe("ManageClient", () => {
         makeUploadResult(pathname, options.contentType ?? file.type),
     );
 
-    const { container } = render(<ManageClient role="member" userId="member-1" />);
+    const { container } = render(<ManageClient userId="member-1" />);
     await screen.findByLabelText("Location");
 
     const video = new File(["video-bytes"], "clip.mp4", { type: "video/mp4" });
@@ -422,7 +418,7 @@ describe("ManageClient", () => {
         makeUploadResult(pathname, options.contentType ?? file.type),
     );
 
-    const { container } = render(<ManageClient role="member" userId="member-1" />);
+    const { container } = render(<ManageClient userId="member-1" />);
     await screen.findByLabelText("Location");
 
     const photo = new File(["aaa"], "beach.jpg", { type: "image/jpeg" });
@@ -468,7 +464,7 @@ describe("ManageClient", () => {
           (init?.method ?? "GET").toUpperCase() === "DELETE",
       ).length;
 
-    render(<ManageClient role="member" userId="member-1" />);
+    render(<ManageClient userId="member-1" />);
 
     const deleteButton = await screen.findByRole("button", {
       name: "Delete Delete me",

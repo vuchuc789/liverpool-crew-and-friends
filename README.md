@@ -2,7 +2,7 @@
 
 A private photo and video gallery for the Liverpool crew and friends, with
 Google login (Facebook optional), role-based access, a member/admin management area at
-`/manage`, an admin role-management screen at `/admin/users`, four themes
+`/manage`, a hidden admin role-management screen at `/admin` (accessible only by visiting `/admin` directly), four themes
 (black, white, pastel pink, pastel yellow), and a date timeline grouped by
 memory day.
 
@@ -21,18 +21,15 @@ them.
 | --- | --- |
 | `guest` | Can sign in and see `/pending`; blocked from the gallery and member APIs. |
 | `member` | Can view the full gallery, upload memories at `/manage`, and delete only their own memories. |
-| `admin` | Everything a member can do, plus delete any memory and manage user roles at `/admin/users`. |
+| `admin` | Everything a member can do, plus delete any memory and manage user roles at `/admin`. |
 
 Pages:
 
 - `/login` — signed-out login screen with Google (and optional Facebook) buttons.
 - `/pending` — waiting screen for `guest` accounts, with a sign-out button.
 - `/` — the gallery (member/admin only).
-- `/manage` — upload and manage memories (member/admin). Members see only their
-  own uploads; admins see all uploads and a link to `/admin/users`.
-- `/admin/users` — admin-only role management screen. The protected
-  `ADMIN_EMAIL` account is locked and cannot be changed.
-- `/admin` — redirects to `/manage`.
+- `/manage` — upload and manage memories (member/admin, linked from the gallery hero). Members see only their own uploads; admins see all uploads.
+- `/admin` — hidden admin-only role management screen; not linked in navigation, accessible only by typing `/admin` directly. The protected `ADMIN_EMAIL` account is locked and cannot be changed.
 
 Legacy media rows uploaded before ownership tracking have no owner
 (`ownerId = null`): members can view them, but only admins can delete them.
@@ -186,11 +183,11 @@ After deploying, verify:
 - Signing in with Google (and Facebook if configured) works, and lands on the
   expected page (`/pending` for guests, `/` for members/admins).
 - The `ADMIN_EMAIL` account is treated as admin and its row is locked at
-  `/admin/users`.
+  `/admin`.
 - Theme switching persists after a page reload.
 - A member upload and delete of their own memory succeed; a member cannot
   delete another member's memory; an admin can delete any memory.
-- Role changes made at `/admin/users` take effect on the user's next request.
+- Role changes made at `/admin` take effect on the user's next request.
 
 Rotating `BETTER_AUTH_SECRET` in Vercel Project Settings invalidates existing
 sessions; users must sign in again. If you change OAuth credentials, update the

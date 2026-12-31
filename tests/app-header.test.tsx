@@ -36,18 +36,19 @@ describe("AppHeader", () => {
   it("shows member navigation links, user details, and sign out", () => {
     render(<AppHeader user={makeUser({})} />);
 
-    const addLink = screen.getByRole("link", { name: "Add a memory" });
-    expect(addLink.getAttribute("href")).toBe("/manage");
     expect(screen.getByRole("link", { name: "Gallery" }).getAttribute("href")).toBe(
       "/",
     );
+    expect(screen.queryByRole("link", { name: "Add a memory" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
+    expect(document.querySelector('a[href="/manage"]')).toBeNull();
+    expect(document.querySelector('a[href="/admin"]')).toBeNull();
     expect(screen.getByText("Member User")).toBeTruthy();
     expect(screen.getByText("member@example.com")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
   });
 
-  it("shows the users link to admins", () => {
+  it("does not expose admin or manage links to admins in the header", () => {
     render(
       <AppHeader
         user={makeUser({
@@ -58,11 +59,9 @@ describe("AppHeader", () => {
       />,
     );
 
-    expect(
-      screen.getByRole("link", { name: "Add a memory" }).getAttribute("href"),
-    ).toBe("/manage");
-    expect(
-      screen.getByRole("link", { name: "Users" }).getAttribute("href"),
-    ).toBe("/admin/users");
+    expect(screen.queryByRole("link", { name: "Add a memory" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
+    expect(document.querySelector('a[href="/admin"]')).toBeNull();
+    expect(document.querySelector('a[href="/manage"]')).toBeNull();
   });
 });

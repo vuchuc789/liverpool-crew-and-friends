@@ -48,12 +48,8 @@ vi.mock("@/app/gallery", () => ({
 }));
 
 vi.mock("@/app/manage/manage-client", () => ({
-  ManageClient: ({ role, userId }: { role: string; userId: string }) => (
-    <div
-      data-testid="manage-client"
-      data-role={role}
-      data-user-id={userId}
-    />
+  ManageClient: ({ userId }: { userId: string }) => (
+    <div data-testid="manage-client" data-user-id={userId} />
   ),
 }));
 
@@ -61,7 +57,7 @@ vi.mock("@/app/admin/users/users-client", () => ({
   UsersClient: () => <div data-testid="users-client" />,
 }));
 
-import AdminUsersPage from "@/app/admin/users/page";
+import AdminPage from "@/app/admin/page";
 import ManagePage from "@/app/manage/page";
 import { GalleryContent } from "@/app/page";
 
@@ -148,53 +144,51 @@ describe("manage page guard", () => {
     expect(screen.queryByTestId("manage-client")).toBeNull();
   });
 
-  it("passes the member role and user id to the manage client", async () => {
+  it("passes the member user id to the manage client", async () => {
     setSession("member");
 
     render(await ManagePage());
 
     const client = screen.getByTestId("manage-client");
-    expect(client.getAttribute("data-role")).toBe("member");
     expect(client.getAttribute("data-user-id")).toBe("member-1");
   });
 
-  it("passes the admin role and user id to the manage client", async () => {
+  it("passes the admin user id to the manage client", async () => {
     setSession("admin");
 
     render(await ManagePage());
 
     const client = screen.getByTestId("manage-client");
-    expect(client.getAttribute("data-role")).toBe("admin");
     expect(client.getAttribute("data-user-id")).toBe("admin-1");
   });
 });
 
-describe("admin users page guard", () => {
+describe("admin page guard", () => {
   it("redirects signed-out visitors to /login", async () => {
     setSession(null);
 
-    await expect(AdminUsersPage()).rejects.toThrow("REDIRECT:/login");
+    await expect(AdminPage()).rejects.toThrow("REDIRECT:/login");
     expect(screen.queryByTestId("users-client")).toBeNull();
   });
 
   it("redirects guests to /pending", async () => {
     setSession("guest");
 
-    await expect(AdminUsersPage()).rejects.toThrow("REDIRECT:/pending");
+    await expect(AdminPage()).rejects.toThrow("REDIRECT:/pending");
     expect(screen.queryByTestId("users-client")).toBeNull();
   });
 
   it("redirects members to the gallery", async () => {
     setSession("member");
 
-    await expect(AdminUsersPage()).rejects.toThrow("REDIRECT:/");
+    await expect(AdminPage()).rejects.toThrow("REDIRECT:/");
     expect(screen.queryByTestId("users-client")).toBeNull();
   });
 
   it("renders the users client for admins", async () => {
     setSession("admin");
 
-    render(await AdminUsersPage());
+    render(await AdminPage());
 
     expect(screen.getByTestId("users-client")).toBeTruthy();
   });

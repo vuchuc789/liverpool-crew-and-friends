@@ -36,20 +36,6 @@ export function AppHeader({ user }: AppHeaderProps): JSX.Element {
                 Soon
               </span>
             </span>
-            <Link
-              href="/manage"
-              className="rounded-full px-3 py-1.5 text-muted transition hover:text-ink"
-            >
-              Add a memory
-            </Link>
-            {user.role === "admin" ? (
-              <Link
-                href="/admin/users"
-                className="rounded-full px-3 py-1.5 text-muted transition hover:text-ink"
-              >
-                Users
-              </Link>
-            ) : null}
           </nav>
 
           <HeaderMenu />
