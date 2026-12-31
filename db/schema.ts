@@ -17,6 +17,7 @@ export const media = pgTable("media", {
   height: integer("height"),
   caption: text("caption"),
   location: text("location"),
+  event: text("event"),
   posterUrl: text("poster_url"),
   posterPathname: text("poster_pathname"),
   durationSeconds: integer("duration_seconds"),

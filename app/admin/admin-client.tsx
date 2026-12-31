@@ -85,6 +85,7 @@ export function AdminClient(): JSX.Element {
   const [takenAtOverride, setTakenAt] = useState<string | null>(null);
   const takenAt = takenAtOverride ?? today;
   const [location, setLocation] = useState("");
+  const [event, setEvent] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([]);
   const [uploading, setUploading] = useState(false);
   const fileIdRef = useRef(0);
@@ -186,6 +187,7 @@ export function AdminClient(): JSX.Element {
     setItems([]);
     setSelectedFiles([]);
     setLocation("");
+    setEvent("");
     setStatus("locked");
   }
 
@@ -223,8 +225,8 @@ export function AdminClient(): JSX.Element {
     setSelectedFiles((current) => current.filter((entry) => entry.id !== id));
   }
 
-  async function handleUpload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleUpload(submitEvent: FormEvent<HTMLFormElement>) {
+    submitEvent.preventDefault();
     const pendingFiles = selectedFiles.filter(
       (entry) => entry.status === "ready" || entry.status === "error",
     );
@@ -232,6 +234,7 @@ export function AdminClient(): JSX.Element {
 
     setUploading(true);
     const batchLocation = location.trim() || null;
+    const batchEvent = event.trim() || null;
     const batchTakenAt = takenAt;
 
     for (const entry of pendingFiles) {
@@ -293,6 +296,7 @@ export function AdminClient(): JSX.Element {
           height: videoMetadata?.height ?? null,
           caption: entry.caption.trim() || null,
           location: batchLocation,
+          event: batchEvent,
           takenAt: batchTakenAt,
           posterUrl,
           posterPathname,
@@ -431,7 +435,7 @@ export function AdminClient(): JSX.Element {
           Upload memories
         </h2>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2">
             <label
               htmlFor="memory-date"
@@ -463,6 +467,23 @@ export function AdminClient(): JSX.Element {
               value={location}
               onChange={(event) => setLocation(event.target.value)}
               placeholder="Albert Dock"
+              className="w-full rounded-xl border border-line bg-page px-4 py-2.5 text-ink outline-none transition placeholder:text-muted/60 focus:border-accent focus:ring-2 focus:ring-accent/30"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label
+              htmlFor="memory-event"
+              className="block text-sm font-medium text-ink"
+            >
+              Event
+            </label>
+            <input
+              id="memory-event"
+              type="text"
+              value={event}
+              onChange={(event) => setEvent(event.target.value)}
+              placeholder="Christmas 2025"
               className="w-full rounded-xl border border-line bg-page px-4 py-2.5 text-ink outline-none transition placeholder:text-muted/60 focus:border-accent focus:ring-2 focus:ring-accent/30"
             />
           </div>
@@ -634,6 +655,7 @@ export function AdminClient(): JSX.Element {
                   </p>
                   <p className="mt-0.5 truncate text-xs text-muted">
                     {item.takenAt}
+                    {item.event ? ` · ${item.event}` : ""}
                     {item.location ? ` · ${item.location}` : ""}
                   </p>
                 </div>

@@ -38,6 +38,7 @@ const sampleItem: GalleryMedia = {
   height: 800,
   caption: "A caption",
   location: "Liverpool",
+  event: null,
   takenAt: "2026-01-15",
   durationSeconds: null,
   size: 2048,

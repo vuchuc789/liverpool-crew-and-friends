@@ -29,6 +29,7 @@ function makeMedia(overrides: Partial<GalleryMedia>): GalleryMedia {
     height: 900,
     caption: "A memory",
     location: null,
+    event: null,
     takenAt: "2026-08-14",
     durationSeconds: null,
     size: 100,
@@ -178,7 +179,7 @@ describe("AdminClient", () => {
     ).toBe(true);
   });
 
-  it("uploads a batch of photos with shared date/location and per-file captions", async () => {
+  it("uploads a batch of photos with shared date/location/event and per-file captions", async () => {
     const user = userEvent.setup();
     let nextId = 0;
     const fetchMock = stubFetch((method, url, body) => {
@@ -198,6 +199,7 @@ describe("AdminClient", () => {
               url: String(input.blobUrl),
               caption: (input.caption as string | null) ?? null,
               location: (input.location as string | null) ?? null,
+              event: (input.event as string | null) ?? null,
               takenAt: String(input.takenAt),
             }),
           },
@@ -226,6 +228,7 @@ describe("AdminClient", () => {
     await user.upload(fileInput as HTMLInputElement, [photoA, photoB]);
 
     await user.type(screen.getByLabelText("Location"), "Albert Dock");
+    await user.type(screen.getByLabelText("Event"), "Christmas 2025");
     fireEvent.change(screen.getByLabelText("Memory date"), {
       target: { value: "2026-08-14" },
     });
@@ -261,6 +264,10 @@ describe("AdminClient", () => {
     expect(bodies.map((body) => body.location)).toEqual([
       "Albert Dock",
       "Albert Dock",
+    ]);
+    expect(bodies.map((body) => body.event)).toEqual([
+      "Christmas 2025",
+      "Christmas 2025",
     ]);
     expect(bodies.map((body) => body.caption)).toEqual([
       "Beach day",

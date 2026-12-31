@@ -15,6 +15,7 @@ function makeMedia(overrides: Partial<GalleryMedia>): GalleryMedia {
     height: 900,
     caption: "A memory",
     location: null,
+    event: null,
     takenAt: "2026-08-14",
     durationSeconds: null,
     size: 100,
@@ -86,6 +87,31 @@ describe("Gallery", () => {
     const pivot = screen.getByRole("button", { name: /14 Aug 2026/ });
     expect(pivot.textContent).toContain("Albert Dock · Pier Head");
     expect(pivot.textContent).toContain("4");
+  });
+
+  it("shows event labels in pivots and day headings, falling back to location", () => {
+    render(
+      <Gallery
+        items={[
+          makeMedia({
+            id: "event-1",
+            caption: "Turkey and crackers",
+            location: "Albert Dock",
+            event: "Christmas 2025",
+            takenAt: "2025-12-25",
+            createdAt: "2025-12-25T10:00:00.000Z",
+          }),
+        ]}
+      />,
+    );
+
+    const pivot = screen.getByRole("button", { name: /25 Dec 2025/ });
+    expect(pivot.textContent).toContain("Christmas 2025");
+    expect(pivot.textContent).not.toContain("Albert Dock");
+    expect(
+      screen.getByRole("heading", { name: "Christmas 2025" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Albert Dock")).toBeTruthy();
   });
 
   it("omits the separator from a pivot with only null locations", () => {
