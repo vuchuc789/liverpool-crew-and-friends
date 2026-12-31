@@ -132,12 +132,6 @@ export default function Home() {
                   Soon
                 </span>
               </span>
-              <Link
-                href="/admin"
-                className="rounded-full px-3 py-1.5 text-muted transition hover:text-ink"
-              >
-                Admin
-              </Link>
             </nav>
             <ThemeSwitcher />
           </div>
