@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 const themes = [
   { id: "black", label: "Black", swatch: "#141418", ring: "#f4f1ea" },
@@ -11,25 +11,37 @@ const themes = [
 
 type ThemeId = (typeof themes)[number]["id"];
 
+function isThemeId(value: string | undefined): value is ThemeId {
+  return themes.some((item) => item.id === value);
+}
+
+function subscribe() {
+  return () => {};
+}
+
+function readDocumentTheme(): ThemeId {
+  const current = document.documentElement.dataset.theme;
+  return isThemeId(current) ? current : "black";
+}
+
 export function ThemeSwitcher() {
-  const [theme, setTheme] = useState<ThemeId>("black");
+  const documentTheme = useSyncExternalStore(
+    subscribe,
+    readDocumentTheme,
+    () => "black" as ThemeId,
+  );
+  const [selected, setSelected] = useState<ThemeId | null>(null);
+  const theme = selected ?? documentTheme;
 
   useEffect(() => {
-    const current = document.documentElement.dataset.theme;
-    if (themes.some((item) => item.id === current)) {
-      setTheme(current as ThemeId);
-    }
-  }, []);
-
-  function choose(next: ThemeId) {
-    setTheme(next);
-    document.documentElement.dataset.theme = next;
+    if (selected === null) return;
+    document.documentElement.dataset.theme = selected;
     try {
-      localStorage.setItem("lcf-theme", next);
+      localStorage.setItem("lcf-theme", selected);
     } catch {
       // ignore private-mode storage errors
     }
-  }
+  }, [selected]);
 
   return (
     <div
@@ -43,7 +55,7 @@ export function ThemeSwitcher() {
           <button
             key={item.id}
             type="button"
-            onClick={() => choose(item.id)}
+            onClick={() => setSelected(item.id)}
             title={item.label}
             aria-label={`${item.label} theme`}
             aria-pressed={active}

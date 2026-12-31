@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
   type FormEvent,
   type JSX,
@@ -25,6 +26,10 @@ type SelectedFile = {
   progress: number;
   error: string | null;
 };
+
+function subscribeToNothing() {
+  return () => {};
+}
 
 function getTodayIsoDate(): string {
   const now = new Date();
@@ -72,7 +77,13 @@ export function AdminClient(): JSX.Element {
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const [takenAt, setTakenAt] = useState(() => getTodayIsoDate());
+  const today = useSyncExternalStore(
+    subscribeToNothing,
+    getTodayIsoDate,
+    () => "",
+  );
+  const [takenAtOverride, setTakenAt] = useState<string | null>(null);
+  const takenAt = takenAtOverride ?? today;
   const [location, setLocation] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([]);
   const [uploading, setUploading] = useState(false);
