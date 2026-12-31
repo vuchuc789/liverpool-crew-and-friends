@@ -135,7 +135,7 @@ export function ThemeSwitcher() {
           <div
             role="group"
             aria-label="Theme options"
-            className="absolute top-full right-0 z-50 mt-2 flex items-center gap-2 rounded-full border border-line bg-card p-2 shadow-xl"
+            className="absolute top-full right-0 z-50 mt-2 flex flex-col items-center gap-2 rounded-2xl border border-line bg-card p-2 shadow-xl"
           >
             {themes.map((item) => {
               const active = theme === item.id;

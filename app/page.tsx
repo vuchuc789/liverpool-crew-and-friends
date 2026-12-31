@@ -119,7 +119,7 @@ export default function Home() {
             </span>
           </Link>
 
-          <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-4">
+          <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:justify-start sm:gap-4">
             <nav className="hidden items-center gap-1 text-sm sm:flex">
               <Link
                 href="/"
