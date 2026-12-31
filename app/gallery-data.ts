@@ -1,0 +1,141 @@
+export type Memory = {
+  id: string;
+  type: "photo" | "video";
+  src: string;
+  poster?: string;
+  width: number;
+  height: number;
+  caption: string;
+  location: string;
+  date: string;
+  duration?: string;
+};
+
+export const memories: Memory[] = [
+  {
+    id: "1",
+    type: "photo",
+    src: "/demo/memory-1.jpg",
+    width: 900,
+    height: 1200,
+    caption: "Golden hour down by the docks",
+    location: "Albert Dock",
+    date: "2026-08-14",
+  },
+  {
+    id: "2",
+    type: "photo",
+    src: "/demo/memory-2.jpg",
+    width: 1200,
+    height: 900,
+    caption: "The whole crew before kick-off",
+    location: "Albert Dock",
+    date: "2026-08-14",
+  },
+  {
+    id: "3",
+    type: "photo",
+    src: "/demo/memory-3.jpg",
+    width: 1000,
+    height: 1000,
+    caption: "One last round before heading home",
+    location: "Albert Dock",
+    date: "2026-08-14",
+  },
+  {
+    id: "video-1",
+    type: "video",
+    src: "/demo/memory-video-1.mp4",
+    poster: "/demo/memory-5.jpg",
+    width: 1200,
+    height: 800,
+    caption: "Sunday roast, twelve people, one table",
+    location: "Albert Dock",
+    date: "2026-08-14",
+    duration: "0:10",
+  },
+  {
+    id: "4",
+    type: "photo",
+    src: "/demo/memory-4.jpg",
+    width: 800,
+    height: 1200,
+    caption: "Picnic weather finally arrived",
+    location: "Sefton Park",
+    date: "2026-06-21",
+  },
+  {
+    id: "6",
+    type: "photo",
+    src: "/demo/memory-6.jpg",
+    width: 1000,
+    height: 1300,
+    caption: "Late train home",
+    location: "Sefton Park",
+    date: "2026-06-21",
+  },
+  {
+    id: "video-2",
+    type: "video",
+    src: "/demo/memory-video-1.mp4",
+    poster: "/demo/memory-7.jpg",
+    width: 1200,
+    height: 900,
+    caption: "Cake number two of the night",
+    location: "Sefton Park",
+    date: "2026-06-21",
+    duration: "0:10",
+  },
+  {
+    id: "8",
+    type: "photo",
+    src: "/demo/memory-8.jpg",
+    width: 900,
+    height: 1100,
+    caption: "The calm before the house party",
+    location: "Baltic Triangle",
+    date: "2026-04-18",
+  },
+  {
+    id: "9",
+    type: "photo",
+    src: "/demo/memory-9.jpg",
+    width: 1100,
+    height: 800,
+    caption: "Museum day, no phones for ten minutes",
+    location: "Baltic Triangle",
+    date: "2026-04-18",
+  },
+  {
+    id: "video-3",
+    type: "video",
+    src: "/demo/memory-video-1.mp4",
+    poster: "/demo/memory-10.jpg",
+    width: 1000,
+    height: 1000,
+    caption: "Fireworks over the Mersey",
+    location: "Baltic Triangle",
+    date: "2026-04-18",
+    duration: "0:10",
+  },
+  {
+    id: "11",
+    type: "photo",
+    src: "/demo/memory-11.jpg",
+    width: 900,
+    height: 1200,
+    caption: "Coffee in the rain",
+    location: "Pier Head",
+    date: "2025-12-31",
+  },
+  {
+    id: "12",
+    type: "photo",
+    src: "/demo/memory-12.jpg",
+    width: 1200,
+    height: 900,
+    caption: "One last photo before the new year",
+    location: "Pier Head",
+    date: "2025-12-31",
+  },
+];
