@@ -11,6 +11,14 @@ vi.mock("@/app/theme-switcher", () => ({
   ThemeSwitcher: () => <div data-testid="theme-switcher" />,
 }));
 
+vi.mock("@/app/header-menu", () => ({
+  HeaderMenu: () => (
+    <select aria-label="Menu">
+      <option value="/">Gallery</option>
+    </select>
+  ),
+}));
+
 import { AppHeader } from "@/app/app-header";
 
 function makeUser(overrides: Partial<SessionUser>): SessionUser {
