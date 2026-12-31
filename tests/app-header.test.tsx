@@ -3,17 +3,14 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/authz";
 
-vi.mock("@/app/sign-out-button", () => ({
-  SignOutButton: ({ variant }: { variant?: string }) => (
-    <span data-testid="sign-out" data-variant={variant}>
-      Sign out
-    </span>
-  ),
-  performSignOut: vi.fn(),
-}));
-
 vi.mock("@/app/theme-switcher", () => ({
   ThemeSwitcher: () => <div data-testid="theme-switcher" />,
+}));
+
+vi.mock("@/app/user-menu", () => ({
+  UserMenu: ({ name }: { name: string }) => (
+    <div data-testid="user-menu">{name}</div>
+  ),
 }));
 
 vi.mock("@/app/header-menu", () => ({
@@ -48,11 +45,9 @@ describe("AppHeader", () => {
     expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
     expect(document.querySelector('a[href="/manage"]')).toBeNull();
     expect(document.querySelector('a[href="/admin"]')).toBeNull();
-    expect(screen.getByText("Member User")).toBeTruthy();
+    expect(screen.getByTestId("user-menu").textContent).toBe("Member User");
     expect(screen.queryByText("member@example.com")).toBeNull();
-    expect(screen.getByTestId("sign-out").getAttribute("data-variant")).toBe(
-      "text",
-    );
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   });
 
   it("does not expose admin or manage links to admins in the header", () => {

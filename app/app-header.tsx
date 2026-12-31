@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { JSX } from "react";
 import { HeaderMenu } from "@/app/header-menu";
-import { SignOutButton } from "@/app/sign-out-button";
 import { ThemeSwitcher } from "@/app/theme-switcher";
+import { UserMenu } from "@/app/user-menu";
 import type { SessionUser } from "@/lib/authz";
 
 type AppHeaderProps = {
@@ -40,12 +40,8 @@ export function AppHeader({ user }: AppHeaderProps): JSX.Element {
 
           <HeaderMenu />
 
-          <div className="hidden text-right sm:block">
-            <p className="text-xs font-medium text-ink">{user.name}</p>
-            <SignOutButton variant="text" />
-          </div>
-
           <ThemeSwitcher />
+          <UserMenu name={user.name} />
         </div>
       </div>
     </header>
