@@ -8,6 +8,10 @@ vi.mock("@/lib/auth-server", () => ({
   getAuth: () => ({ handler }),
 }));
 
+vi.mock("next/server", () => ({
+  connection: vi.fn(async () => {}),
+}));
+
 import { GET, POST } from "@/app/api/auth/[...all]/route";
 
 beforeEach(() => {

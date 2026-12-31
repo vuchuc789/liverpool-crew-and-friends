@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { getRequestUser, type SessionUser } from "@/lib/authz";
 import { createMediaSchema } from "@/lib/media";
 import { createMedia, listMedia, listMediaByOwner } from "@/lib/media-store";
@@ -19,6 +20,7 @@ async function requireMemberApi(
 }
 
 export async function GET(request: Request) {
+  await connection();
   const auth = await requireMemberApi(request);
   if ("response" in auth) {
     return auth.response;

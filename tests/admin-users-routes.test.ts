@@ -20,6 +20,10 @@ vi.mock("@/lib/authz", () => ({
   getRequestUser: getRequestUserMock,
 }));
 
+vi.mock("next/server", () => ({
+  connection: vi.fn(async () => {}),
+}));
+
 vi.mock("@/lib/user-store", () => ({
   listUsers: listUsersMock,
   findUserById: findUserByIdMock,

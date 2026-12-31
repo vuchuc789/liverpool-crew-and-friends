@@ -26,6 +26,10 @@ vi.mock("@/lib/authz", () => ({
   getRequestUser: getRequestUserMock,
 }));
 
+vi.mock("next/server", () => ({
+  connection: vi.fn(async () => {}),
+}));
+
 vi.mock("@/lib/media-store", () => ({
   listMedia: listMediaMock,
   listMediaByOwner: listMediaByOwnerMock,
