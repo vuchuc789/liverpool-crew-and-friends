@@ -38,7 +38,7 @@ export function AppHeader({ user }: AppHeaderProps): JSX.Element {
             </span>
           </nav>
 
-          <HeaderMenu />
+          <HeaderMenu name={user.nickname ?? user.name} />
 
           <ThemeSwitcher />
           <UserMenu name={user.nickname ?? user.name} />

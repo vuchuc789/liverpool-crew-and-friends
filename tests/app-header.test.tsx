@@ -14,10 +14,8 @@ vi.mock("@/app/user-menu", () => ({
 }));
 
 vi.mock("@/app/header-menu", () => ({
-  HeaderMenu: () => (
-    <select aria-label="Menu">
-      <option value="/">Gallery</option>
-    </select>
+  HeaderMenu: ({ name }: { name: string }) => (
+    <div data-testid="header-menu">{name}</div>
   ),
 }));
 
@@ -55,6 +53,7 @@ describe("AppHeader", () => {
     render(<AppHeader user={makeUser({ nickname: "Nick" })} />);
 
     expect(screen.getByTestId("user-menu").textContent).toBe("Nick");
+    expect(screen.getByTestId("header-menu").textContent).toBe("Nick");
   });
 
   it("does not expose admin or manage links to admins in the header", () => {

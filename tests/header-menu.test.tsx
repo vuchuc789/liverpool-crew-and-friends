@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -39,20 +39,35 @@ beforeEach(() => {
 });
 
 describe("HeaderMenu", () => {
-  it("navigates to the nickname page from the menu", async () => {
+  it("shows the name, separators, gallery, games, nickname, and sign out in order", async () => {
     const user = userEvent.setup();
-    render(<HeaderMenu />);
+    render(<HeaderMenu name="Nick" />);
 
-    await user.selectOptions(screen.getByLabelText("Menu"), "/profile");
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    const menu = screen.getByRole("menu", { name: "Menu options" });
 
-    expect(pushMock).toHaveBeenCalledWith("/profile");
+    expect(within(menu).getByText("Nick")).toBeTruthy();
+    expect(within(menu).getAllByRole("separator")).toHaveLength(2);
+    expect(
+      within(menu).getByRole("menuitem", { name: "Gallery" }).getAttribute("href"),
+    ).toBe("/");
+    expect(within(menu).getByText("Games")).toBeTruthy();
+    expect(
+      within(menu)
+        .getByRole("menuitem", { name: "Set nickname" })
+        .getAttribute("href"),
+    ).toBe("/profile");
+    expect(
+      within(menu).getByRole("menuitem", { name: "Sign out" }),
+    ).toBeTruthy();
   });
 
   it("offers sign out as a menu option for small screens", async () => {
     const user = userEvent.setup();
-    render(<HeaderMenu />);
+    render(<HeaderMenu name="Nick" />);
 
-    await user.selectOptions(screen.getByLabelText("Menu"), "sign-out");
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 
     expect(performSignOutMock).toHaveBeenCalledTimes(1);
     expect(pushMock).toHaveBeenCalledWith("/login");
@@ -62,9 +77,10 @@ describe("HeaderMenu", () => {
   it("shows an error and does not navigate when sign out fails", async () => {
     performSignOutMock.mockResolvedValue("Unable to sign out. Please try again.");
     const user = userEvent.setup();
-    render(<HeaderMenu />);
+    render(<HeaderMenu name="Nick" />);
 
-    await user.selectOptions(screen.getByLabelText("Menu"), "sign-out");
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 
     expect(
       await screen.findByText("Unable to sign out. Please try again."),
