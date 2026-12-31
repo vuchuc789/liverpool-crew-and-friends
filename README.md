@@ -1,13 +1,40 @@
 # Liverpool Crew & Friends Gallery
 
-A public photo and video gallery for the Liverpool crew and friends, with an
-owner-only admin area at `/admin`, four themes (black, white, pastel pink,
-pastel yellow), and a date timeline grouped by memory day.
+A private photo and video gallery for the Liverpool crew and friends, with
+Google and Facebook login, role-based access, a member/admin management area at
+`/manage`, an admin role-management screen at `/admin/users`, four themes
+(black, white, pastel pink, pastel yellow), and a date timeline grouped by
+memory day.
 
 Media files are uploaded directly from the browser to Vercel Blob and their
-metadata is stored in Neon Postgres (via Drizzle ORM). The gallery is public;
-only requests with a valid admin session cookie can upload, create metadata,
-or delete media.
+metadata is stored in Neon Postgres (via Drizzle ORM). Authentication is handled
+by Better Auth with database sessions stored in Postgres. Every page requires
+sign-in.
+
+## Authentication and roles
+
+Users sign in with Google or Facebook. New accounts start as `guest`, which
+cannot view the gallery until an admin promotes them.
+
+| Role | Access |
+| --- | --- |
+| `guest` | Can sign in and see `/pending`; blocked from the gallery and member APIs. |
+| `member` | Can view the full gallery, upload memories at `/manage`, and delete only their own memories. |
+| `admin` | Everything a member can do, plus delete any memory and manage user roles at `/admin/users`. |
+
+Pages:
+
+- `/login` — signed-out login screen with Google and Facebook buttons.
+- `/pending` — waiting screen for `guest` accounts, with a sign-out button.
+- `/` — the gallery (member/admin only).
+- `/manage` — upload and manage memories (member/admin). Members see only their
+  own uploads; admins see all uploads and a link to `/admin/users`.
+- `/admin/users` — admin-only role management screen. The protected
+  `ADMIN_EMAIL` account is locked and cannot be changed.
+- `/admin` — redirects to `/manage`.
+
+Legacy media rows uploaded before ownership tracking have no owner
+(`ownerId = null`): members can view them, but only admins can delete them.
 
 ## Requirements
 
@@ -28,29 +55,86 @@ or delete media.
    cp .env.example .env.local
    ```
 
-   Required variables:
+   Required variables (all server-only; never expose them to the browser):
 
    - `BLOB_READ_WRITE_TOKEN` — Vercel Blob read/write token.
-   - `DATABASE_URL` — Neon Postgres connection string (use `?sslmode=require`).
-   - `ADMIN_SECRET` — a long random string; this is the password for `/admin`.
+   - `DATABASE_URL` — Postgres connection string (use `?sslmode=require` for
+     Neon production; locally use the docker-compose Postgres URL).
+   - `BETTER_AUTH_SECRET` — a long random string used by Better Auth to sign
+     sessions/cookies. Generate one with
+     `openssl rand -base64 32`.
+   - `BETTER_AUTH_URL` — `http://localhost:3000` locally; the production site
+     URL (for example `https://your-domain.vercel.app`) in production.
+   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` — from a Google Cloud OAuth
+     client.
+   - `FACEBOOK_CLIENT_ID` and `FACEBOOK_CLIENT_SECRET` — from a Meta for
+     Developers Facebook Login app.
+   - `ADMIN_EMAIL` — email address of the immutable bootstrap admin (matched
+     trimmed and case-insensitively).
 
-   All three variables are server-only and must never be exposed to the browser.
+3. Set up Google OAuth:
 
-3. Apply database migrations:
+   - In Google Cloud Console, create or select a project and configure the
+     OAuth consent screen.
+   - Create an **OAuth 2.0 Client ID** of type **Web application**.
+   - Add authorized redirect URIs:
+     - `http://localhost:3000/api/auth/callback/google`
+     - `https://<production-domain>/api/auth/callback/google`
+   - Copy the client ID and client secret into `GOOGLE_CLIENT_ID` and
+     `GOOGLE_CLIENT_SECRET`.
+
+4. Set up Facebook Login:
+
+   - In Meta for Developers, create an app (type **Consumer** or **Business**)
+     and add the **Facebook Login** product.
+   - Under Facebook Login → Settings, add valid OAuth redirect URIs:
+     - `http://localhost:3000/api/auth/callback/facebook`
+     - `https://<production-domain>/api/auth/callback/facebook`
+   - Make the app live (or add test users while in development mode), and copy
+     the App ID and App Secret into `FACEBOOK_CLIENT_ID` and
+     `FACEBOOK_CLIENT_SECRET`.
+
+5. Apply database migrations:
 
    ```bash
    pnpm db:migrate
    ```
 
-4. Start the development server:
+   This creates the Better Auth tables (`users`, `sessions`, `accounts`,
+   `verification`) and the `media.owner_id` column/foreign key.
+
+6. Start the development server:
 
    ```bash
    pnpm dev
    ```
 
-   Open [http://localhost:3000](http://localhost:3000) for the gallery and
-   [http://localhost:3000/admin](http://localhost:3000/admin) to log in with
-   `ADMIN_SECRET`.
+   Open [http://localhost:3000](http://localhost:3000). Signed-out visitors are
+   redirected to [http://localhost:3000/login](http://localhost:3000/login).
+
+### `ADMIN_EMAIL` behavior
+
+- The account whose email matches `ADMIN_EMAIL` (trimmed, case-insensitive) is
+  always treated as `admin`, even if its stored role differs. On first login it
+  is created/updated as the protected admin.
+- The protected admin's role cannot be changed through the admin UI or API
+  (`403`); the UI shows that row as locked.
+- If `ADMIN_EMAIL` is unset, empty, or invalid, the app still runs and builds;
+  there is simply no protected/env admin. No account is auto-promoted, so until
+  you set `ADMIN_EMAIL` (or promote someone manually in SQL) nobody can reach
+  the admin screens.
+
+### Promoting roles manually
+
+You can promote (or change) a role directly in Postgres when needed, for
+example to bootstrap a member/admin before `ADMIN_EMAIL` is set:
+
+```sql
+UPDATE users SET role = 'member' WHERE email = 'friend@example.com';
+UPDATE users SET role = 'admin' WHERE email = 'owner@example.com';
+```
+
+Valid roles are `guest`, `member`, and `admin`.
 
 ## Scripts
 
@@ -71,8 +155,19 @@ or delete media.
 2. From the Vercel Marketplace, create/connect a **Vercel Blob** store and a
    **Neon** Postgres database. Connecting them adds `BLOB_READ_WRITE_TOKEN` and
    `DATABASE_URL` to the project's environment variables.
-3. In **Project Settings → Environment Variables**, add `ADMIN_SECRET` with a
-   long random value (for Production, Preview, and Development as needed).
+3. In **Project Settings → Environment Variables**, add the auth variables for
+   Production, Preview, and Development as needed:
+   - `BETTER_AUTH_SECRET`
+   - `BETTER_AUTH_URL` (set the production URL for the Production environment;
+     use the preview URL/domain for Preview if you want OAuth there)
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+   - `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET`
+   - `ADMIN_EMAIL`
+
+   Make sure the production OAuth redirect URIs
+   (`https://<production-domain>/api/auth/callback/google` and
+   `https://<production-domain>/api/auth/callback/facebook`) match
+   `BETTER_AUTH_URL`.
 4. Run the production migration locally with the production database URL:
 
    ```bash
@@ -84,26 +179,35 @@ or delete media.
 
 After deploying, verify:
 
-- `/` loads the gallery.
+- `/` redirects signed-out visitors to `/login`.
+- Signing in with Google and Facebook works, and both land on the expected page
+  (`/pending` for guests, `/` for members/admins).
+- The `ADMIN_EMAIL` account is treated as admin and its row is locked at
+  `/admin/users`.
 - Theme switching persists after a page reload.
-- `/admin` login works with `ADMIN_SECRET`.
-- A test memory upload and delete both succeed.
+- A member upload and delete of their own memory succeed; a member cannot
+  delete another member's memory; an admin can delete any memory.
+- Role changes made at `/admin/users` take effect on the user's next request.
 
-Rotating `ADMIN_SECRET` in Vercel Project Settings invalidates all existing
-admin sessions; users must log in again with the new secret.
+Rotating `BETTER_AUTH_SECRET` in Vercel Project Settings invalidates existing
+sessions; users must sign in again. If you change OAuth credentials, update the
+matching provider environment variables and redirect URIs.
 
 ## Deploying with GitHub Actions
 
 - `.github/workflows/ci.yml` runs lint, typecheck, tests, and build on pull
-  requests and pushes to `master`.
+  requests and pushes to `master` using Node 26.
 - `.github/workflows/deploy.yml` runs on pushes to `master` or manually from the
   Actions tab: it checks the code, runs `pnpm db:migrate` against production,
-  builds, and deploys the prebuilt output to Vercel.
+  builds, and deploys the prebuilt output to Vercel using Node 26.
 
 One-time GitHub setup:
 
 1. Create the Vercel project and connect Vercel Blob and Neon Postgres as
-   described above, and set `ADMIN_SECRET` in Vercel.
+   described above, and set the auth environment variables
+   (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`,
+   `GOOGLE_CLIENT_SECRET`, `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET`,
+   `ADMIN_EMAIL`) in Vercel.
 2. Add these repository secrets under **Settings → Secrets and variables →
    Actions**:
    - `VERCEL_TOKEN` — Vercel account token (**Account Settings → Tokens**).
@@ -117,17 +221,26 @@ One-time GitHub setup:
    GitHub Actions workflow deploys production.
 4. Merge to `master` or run **Deploy production** manually from the Actions
    tab. The runtime variables (`BLOB_READ_WRITE_TOKEN`, `DATABASE_URL`,
-   `ADMIN_SECRET`) stay in Vercel Project Settings and are pulled by
-   `vercel pull` during the workflow.
+   `BETTER_AUTH_*`, OAuth client credentials, and `ADMIN_EMAIL`) stay in Vercel
+   Project Settings and are pulled by `vercel pull` during the workflow.
 
 ## Security notes
 
-- Only requests with a valid `lcf_admin` session cookie (HMAC-SHA256 signed,
-  `HttpOnly`, `Secure` in production, `SameSite=Lax`, 7-day expiry) can upload,
-  create metadata, or delete media. Mutation routes return `401` otherwise.
+- Authentication uses Better Auth with Google and Facebook OAuth and
+  server-side database sessions. Session cookies are managed by Better Auth and
+  are `HttpOnly`; role and ownership checks always read the current user from
+  the database, so role changes take effect on the next request.
+- Every page and mutation is guarded server-side: signed-out API requests
+  return `401`, guests receive `403` (and are redirected to `/pending` on
+  pages), and mutations never run storage/database writes without an authorized
+  session.
+- Members can delete only their own media (`media.ownerId === session user id`);
+  admins can delete all media, including legacy rows with `ownerId = null`.
+- The `ADMIN_EMAIL` account is always treated as admin and cannot be demoted
+  through the app.
 - Media is uploaded directly from the browser to Vercel Blob via client uploads
   (`access: "public"`), restricted to `image/*` and `video/*` MIME types with a
-  100 MB per-file cap.
+  100 MB per-file cap. Blob URLs remain public if someone has the direct URL.
 - Uploads are never written to the repository or the serverless filesystem.
 - Deleting a video removes both its video and poster blobs; if Blob deletion
   fails, the database row is kept so deletion can be retried.
