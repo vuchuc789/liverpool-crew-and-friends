@@ -5,7 +5,35 @@ import { getDb } from "@/db";
 import * as schema from "@/db/schema";
 import { isProtectedAdminEmail } from "@/lib/roles";
 
+type SocialProviders = {
+  google?: { clientId: string; clientSecret: string };
+  facebook?: { clientId: string; clientSecret: string };
+};
+
+function getSocialProviders(): SocialProviders {
+  const providers: SocialProviders = {};
+  if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+    providers.google = {
+      clientId: process.env.GOOGLE_CLIENT_ID,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    };
+  }
+  if (process.env.FACEBOOK_CLIENT_ID && process.env.FACEBOOK_CLIENT_SECRET) {
+    providers.facebook = {
+      clientId: process.env.FACEBOOK_CLIENT_ID,
+      clientSecret: process.env.FACEBOOK_CLIENT_SECRET,
+    };
+  }
+  return providers;
+}
+
 function createAuth() {
+  const socialProviders = getSocialProviders();
+  const trustedProviders = Object.keys(socialProviders).filter(
+    (provider): provider is keyof SocialProviders =>
+      provider === "google" || provider === "facebook",
+  );
+
   return betterAuth({
     secret: process.env.BETTER_AUTH_SECRET,
     baseURL: process.env.BETTER_AUTH_URL,
@@ -14,20 +42,11 @@ function createAuth() {
       schema,
     }),
     emailAndPassword: { enabled: false },
-    socialProviders: {
-      google: {
-        clientId: process.env.GOOGLE_CLIENT_ID ?? "",
-        clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
-      },
-      facebook: {
-        clientId: process.env.FACEBOOK_CLIENT_ID ?? "",
-        clientSecret: process.env.FACEBOOK_CLIENT_SECRET ?? "",
-      },
-    },
+    socialProviders,
     account: {
       accountLinking: {
         enabled: true,
-        trustedProviders: ["google", "facebook"],
+        trustedProviders,
       },
     },
     user: {

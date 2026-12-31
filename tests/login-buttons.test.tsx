@@ -37,9 +37,20 @@ describe("LoginButtons", () => {
     });
   });
 
-  it("starts Facebook sign-in with a root callback URL", async () => {
-    const user = userEvent.setup();
+  it("hides Facebook by default when it is not configured", () => {
     render(<LoginButtons />);
+
+    expect(
+      screen.getByRole("button", { name: "Continue with Google" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Continue with Facebook" }),
+    ).toBeNull();
+  });
+
+  it("starts Facebook sign-in when enabled", async () => {
+    const user = userEvent.setup();
+    render(<LoginButtons facebookEnabled />);
 
     await user.click(
       screen.getByRole("button", { name: "Continue with Facebook" }),
@@ -49,6 +60,12 @@ describe("LoginButtons", () => {
       provider: "facebook",
       callbackURL: "/",
     });
+  });
+
+  it("shows a configuration message when no providers are enabled", () => {
+    render(<LoginButtons googleEnabled={false} />);
+
+    expect(screen.getByText("Sign-in is not configured yet.")).toBeTruthy();
   });
 
   it("shows an error message when sign-in is rejected", async () => {

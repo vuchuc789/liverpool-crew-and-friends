@@ -10,9 +10,18 @@ const providers: { provider: Provider; label: string }[] = [
   { provider: "facebook", label: "Continue with Facebook" },
 ];
 
-export function LoginButtons() {
+export function LoginButtons({
+  googleEnabled = true,
+  facebookEnabled = false,
+}: {
+  googleEnabled?: boolean;
+  facebookEnabled?: boolean;
+}) {
   const [pending, setPending] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const availableProviders = providers.filter(({ provider }) =>
+    provider === "google" ? googleEnabled : facebookEnabled,
+  );
 
   async function handleSignIn(provider: Provider) {
     setPending(provider);
@@ -37,9 +46,17 @@ export function LoginButtons() {
     }
   }
 
+  if (availableProviders.length === 0) {
+    return (
+      <p role="status" className="text-sm text-muted">
+        Sign-in is not configured yet.
+      </p>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3">
-      {providers.map(({ provider, label }) => (
+      {availableProviders.map(({ provider, label }) => (
         <button
           key={provider}
           type="button"

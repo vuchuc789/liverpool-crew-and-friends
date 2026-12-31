@@ -1,5 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAuth } from "@/lib/auth-server";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
 
 beforeEach(() => {
   vi.stubEnv("DATABASE_URL", "postgresql://user:pass@localhost:5432/test");
@@ -36,5 +41,18 @@ describe("auth server", () => {
     const auth = getAuth();
     const role = auth.options.user?.additionalFields?.role;
     expect(role).toMatchObject({ input: false, defaultValue: "guest" });
+  });
+
+  it("omits Facebook when its credentials are not configured", async () => {
+    vi.resetModules();
+    vi.stubEnv("FACEBOOK_CLIENT_ID", "");
+    vi.stubEnv("FACEBOOK_CLIENT_SECRET", "");
+    const { getAuth: getFreshAuth } = await import("@/lib/auth-server");
+    const auth = getFreshAuth();
+    expect(auth.options.socialProviders?.google).toBeDefined();
+    expect(auth.options.socialProviders?.facebook).toBeUndefined();
+    expect(auth.options.account?.accountLinking?.trustedProviders).toEqual([
+      "google",
+    ]);
   });
 });

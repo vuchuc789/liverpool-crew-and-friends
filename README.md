@@ -1,7 +1,7 @@
 # Liverpool Crew & Friends Gallery
 
 A private photo and video gallery for the Liverpool crew and friends, with
-Google and Facebook login, role-based access, a member/admin management area at
+Google login (Facebook optional), role-based access, a member/admin management area at
 `/manage`, an admin role-management screen at `/admin/users`, four themes
 (black, white, pastel pink, pastel yellow), and a date timeline grouped by
 memory day.
@@ -13,8 +13,9 @@ by Better Auth with database sessions stored in Postgres. Every page except
 
 ## Authentication and roles
 
-Users sign in with Google or Facebook. New accounts start as `guest`, which
-cannot view the gallery until an admin promotes them.
+Users sign in with Google (and optionally Facebook when configured). New
+accounts start as `guest`, which cannot view the gallery until an admin promotes
+them.
 
 | Role | Access |
 | --- | --- |
@@ -24,7 +25,7 @@ cannot view the gallery until an admin promotes them.
 
 Pages:
 
-- `/login` — signed-out login screen with Google and Facebook buttons.
+- `/login` — signed-out login screen with Google (and optional Facebook) buttons.
 - `/pending` — waiting screen for `guest` accounts, with a sign-out button.
 - `/` — the gallery (member/admin only).
 - `/manage` — upload and manage memories (member/admin). Members see only their
@@ -67,8 +68,10 @@ Legacy media rows uploaded before ownership tracking have no owner
      URL (for example `https://your-domain.vercel.app`) in production.
    - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` — from a Google Cloud OAuth
      client.
-   - `FACEBOOK_CLIENT_ID` and `FACEBOOK_CLIENT_SECRET` — from a Meta for
-     Developers Facebook Login app.
+   - `FACEBOOK_CLIENT_ID` and `FACEBOOK_CLIENT_SECRET` — optional; only needed
+     to enable Facebook Login. Facebook Login in the UK requires business
+     verification, so leave these unset to run Google-only and hide the Facebook
+     button.
    - `ADMIN_EMAIL` — email address of the immutable bootstrap admin (matched
      trimmed and case-insensitively).
 
@@ -83,16 +86,16 @@ Legacy media rows uploaded before ownership tracking have no owner
    - Copy the client ID and client secret into `GOOGLE_CLIENT_ID` and
      `GOOGLE_CLIENT_SECRET`.
 
-4. Set up Facebook Login:
+4. (Optional) Set up Facebook Login:
 
-   - In Meta for Developers, create an app (type **Consumer** or **Business**)
-     and add the **Facebook Login** product.
-   - Under Facebook Login → Settings, add valid OAuth redirect URIs:
-     - `http://localhost:3000/api/auth/callback/facebook`
-     - `https://<production-domain>/api/auth/callback/facebook`
-   - Make the app live (or add test users while in development mode), and copy
-     the App ID and App Secret into `FACEBOOK_CLIENT_ID` and
-     `FACEBOOK_CLIENT_SECRET`.
+   - Facebook Login in the UK requires business verification, so it is disabled
+     unless both Facebook env vars are set.
+   - If you enable it: in Meta for Developers, create an app and add the
+     **Facebook Login** product; add redirect URIs
+     `http://localhost:3000/api/auth/callback/facebook` and
+     `https://<production-domain>/api/auth/callback/facebook`; make the app
+     live (or add test users in development mode); copy the App ID and App
+     Secret into `FACEBOOK_CLIENT_ID` and `FACEBOOK_CLIENT_SECRET`.
 
 5. Apply database migrations:
 
@@ -161,13 +164,13 @@ Valid roles are `guest`, `member`, and `admin`.
    - `BETTER_AUTH_URL` (set the production URL for the Production environment;
      use the preview URL/domain for Preview if you want OAuth there)
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
-   - `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET`
+   - `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` (optional; omit to hide
+     Facebook login)
    - `ADMIN_EMAIL`
 
    Make sure the production OAuth redirect URIs
-   (`https://<production-domain>/api/auth/callback/google` and
-   `https://<production-domain>/api/auth/callback/facebook`) match
-   `BETTER_AUTH_URL`.
+   (`https://<production-domain>/api/auth/callback/google`, and the Facebook
+   equivalent if enabled) match `BETTER_AUTH_URL`.
 4. Run the production migration locally with the production database URL:
 
    ```bash
@@ -180,8 +183,8 @@ Valid roles are `guest`, `member`, and `admin`.
 After deploying, verify:
 
 - `/` redirects signed-out visitors to `/login`.
-- Signing in with Google and Facebook works, and both land on the expected page
-  (`/pending` for guests, `/` for members/admins).
+- Signing in with Google (and Facebook if configured) works, and lands on the
+  expected page (`/pending` for guests, `/` for members/admins).
 - The `ADMIN_EMAIL` account is treated as admin and its row is locked at
   `/admin/users`.
 - Theme switching persists after a page reload.
@@ -206,7 +209,7 @@ One-time GitHub setup:
 1. Create the Vercel project and connect Vercel Blob and Neon Postgres as
    described above, and set the auth environment variables
    (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`,
-   `GOOGLE_CLIENT_SECRET`, `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET`,
+   `GOOGLE_CLIENT_SECRET`, optional `FACEBOOK_CLIENT_ID`/`FACEBOOK_CLIENT_SECRET`,
    `ADMIN_EMAIL`) in Vercel.
 2. Add these repository secrets under **Settings → Secrets and variables →
    Actions**:
@@ -226,8 +229,8 @@ One-time GitHub setup:
 
 ## Security notes
 
-- Authentication uses Better Auth with Google and Facebook OAuth and
-  server-side database sessions. Session cookies are managed by Better Auth and
+- Authentication uses Better Auth with Google OAuth (optional Facebook OAuth)
+  and server-side database sessions. Session cookies are managed by Better Auth and
   are `HttpOnly`; role and ownership checks always read the current user from
   the database, so role changes take effect on the next request.
 - Every page and mutation is guarded server-side: signed-out API requests

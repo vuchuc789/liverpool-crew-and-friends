@@ -30,11 +30,18 @@ export default async function LoginPage() {
             Sign in
           </h1>
           <p className="mt-4 text-base leading-relaxed text-muted">
-            Sign in with Google or Facebook to see the photos and videos from
-            the crew.
+            Sign in to see the photos and videos from the crew.
           </p>
           <div className="mt-8">
-            <LoginButtons />
+            <LoginButtons
+              googleEnabled={Boolean(
+                process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET,
+              )}
+              facebookEnabled={Boolean(
+                process.env.FACEBOOK_CLIENT_ID &&
+                  process.env.FACEBOOK_CLIENT_SECRET,
+              )}
+            />
           </div>
         </div>
       </main>
