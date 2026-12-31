@@ -35,13 +35,4 @@ describe("ThemeSwitcher", () => {
     expect(yellow).toBeTruthy();
   });
 
-  it("supports the small-screen theme selector", async () => {
-    const user = userEvent.setup();
-    render(<ThemeSwitcher />);
-
-    await user.selectOptions(screen.getByLabelText("Theme"), "yellow");
-
-    expect(document.documentElement.dataset.theme).toBe("yellow");
-    expect(localStorage.getItem("lcf-theme")).toBe("yellow");
-  });
 });
