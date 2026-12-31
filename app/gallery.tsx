@@ -2,7 +2,12 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Memory } from "./gallery-data";
+import {
+  formatDuration,
+  formatLocationLabel,
+  groupMediaByDate,
+  type GalleryMedia,
+} from "@/lib/media";
 
 function formatDate(date: string) {
   return new Intl.DateTimeFormat("en-GB", {
@@ -10,6 +15,18 @@ function formatDate(date: string) {
     month: "short",
     year: "numeric",
   }).format(new Date(`${date}T12:00:00`));
+}
+
+function getAspectRatio(memory: GalleryMedia): string {
+  if (
+    memory.width !== null &&
+    memory.height !== null &&
+    memory.width > 0 &&
+    memory.height > 0
+  ) {
+    return `${memory.width} / ${memory.height}`;
+  }
+  return "4 / 3";
 }
 
 function PlayIcon({ className = "size-5" }: { className?: string }) {
@@ -75,39 +92,51 @@ function MemoryCard({
   memory,
   onOpen,
 }: {
-  memory: Memory;
+  memory: GalleryMedia;
   onOpen: () => void;
 }) {
+  const caption = memory.caption ?? "Memory";
+  const durationText = formatDuration(memory.durationSeconds);
+
   return (
     <button
       type="button"
       onClick={onOpen}
       className="group relative mb-4 block w-full break-inside-avoid overflow-hidden rounded-2xl bg-card text-left ring-1 ring-line transition duration-300 hover:ring-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      style={{ aspectRatio: `${memory.width} / ${memory.height}` }}
-      aria-label={`Open ${memory.caption}`}
+      style={{ aspectRatio: getAspectRatio(memory) }}
+      aria-label={`Open ${caption}`}
     >
       {memory.type === "video" ? (
         <>
-          <Image
-            src={memory.poster ?? memory.src}
-            alt={memory.caption}
-            fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            className="object-cover transition duration-700 group-hover:scale-[1.03]"
-          />
+          {memory.posterUrl ? (
+            <Image
+              src={memory.posterUrl}
+              alt={caption}
+              fill
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              className="object-cover transition duration-700 group-hover:scale-[1.03]"
+            />
+          ) : (
+            <span
+              aria-hidden
+              className="absolute inset-0 bg-gradient-to-br from-accent/80 via-accent/45 to-page"
+            />
+          )}
           <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/0 to-black/0" />
-          <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium tracking-wide text-white backdrop-blur">
-            <PlayIcon className="size-3" />
-            {memory.duration}
-          </span>
+          {durationText && memory.posterUrl && (
+            <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium tracking-wide text-white backdrop-blur">
+              <PlayIcon className="size-3" />
+              {durationText}
+            </span>
+          )}
           <span className="absolute top-1/2 left-1/2 flex size-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-black shadow-lg transition duration-300 group-hover:scale-110">
             <PlayIcon className="ml-0.5 size-5" />
           </span>
         </>
       ) : (
         <Image
-          src={memory.src}
-          alt={memory.caption}
+          src={memory.url}
+          alt={caption}
           fill
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           className="object-cover transition duration-700 group-hover:scale-[1.03]"
@@ -115,8 +144,10 @@ function MemoryCard({
       )}
 
       <span className="pointer-events-none absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/85 via-black/10 to-transparent p-4 opacity-0 transition duration-300 group-hover:opacity-100 group-focus-visible:opacity-100">
-        <span className="text-sm font-medium text-white">{memory.caption}</span>
-        <span className="mt-1 text-xs text-white/65">{memory.location}</span>
+        <span className="text-sm font-medium text-white">{caption}</span>
+        {memory.location ? (
+          <span className="mt-1 text-xs text-white/65">{memory.location}</span>
+        ) : null}
       </span>
     </button>
   );
@@ -128,7 +159,7 @@ function Lightbox({
   onClose,
   onNavigate,
 }: {
-  memories: Memory[];
+  memories: GalleryMedia[];
   index: number;
   onClose: () => void;
   onNavigate: (nextIndex: number) => void;
@@ -163,11 +194,13 @@ function Lightbox({
 
   if (!memory) return null;
 
+  const caption = memory.caption ?? "Memory";
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={memory.caption}
+      aria-label={caption}
       className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-sm"
       onClick={onClose}
     >
@@ -201,8 +234,8 @@ function Lightbox({
         {memory.type === "video" ? (
           <video
             key={memory.id}
-            src={memory.src}
-            poster={memory.poster}
+            src={memory.url}
+            poster={memory.posterUrl ?? undefined}
             controls
             autoPlay
             playsInline
@@ -212,8 +245,8 @@ function Lightbox({
           <div className="relative h-full w-full">
             <Image
               key={memory.id}
-              src={memory.src}
-              alt={memory.caption}
+              src={memory.url}
+              alt={caption}
               fill
               sizes="90vw"
               className="object-contain"
@@ -235,37 +268,19 @@ function Lightbox({
         className="mx-auto w-full max-w-3xl px-6 py-5 text-center"
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="text-lg font-medium text-white">{memory.caption}</p>
+        <p className="text-lg font-medium text-white">{caption}</p>
         <p className="mt-1 text-sm text-white/55">
-          {memory.location} · {formatDate(memory.date)}
+          {memory.location
+            ? `${memory.location} · ${formatDate(memory.takenAt)}`
+            : formatDate(memory.takenAt)}
         </p>
       </div>
     </div>
   );
 }
 
-type DateGroup = {
-  date: string;
-  location: string;
-  items: Memory[];
-};
-
-export function Gallery({ items }: { items: Memory[] }) {
-  const groups = useMemo<DateGroup[]>(() => {
-    const byDate = new Map<string, Memory[]>();
-    for (const item of items) {
-      const list = byDate.get(item.date) ?? [];
-      list.push(item);
-      byDate.set(item.date, list);
-    }
-    return [...byDate.entries()]
-      .sort(([a], [b]) => b.localeCompare(a))
-      .map(([date, dayItems]) => ({
-        date,
-        location: dayItems[0]?.location ?? "",
-        items: dayItems,
-      }));
-  }, [items]);
+export function Gallery({ items }: { items: GalleryMedia[] }) {
+  const groups = useMemo(() => groupMediaByDate(items), [items]);
 
   const [activeDate, setActiveDate] = useState(groups[0]?.date ?? "");
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -280,6 +295,8 @@ export function Gallery({ items }: { items: Memory[] }) {
     );
   }
 
+  const activeLocationLabel = formatLocationLabel(activeGroup.locations);
+
   return (
     <>
       <section aria-label="Timeline" className="mb-10">
@@ -291,6 +308,7 @@ export function Gallery({ items }: { items: Memory[] }) {
             />
             {groups.map((group) => {
               const active = group.date === activeGroup.date;
+              const locationLabel = formatLocationLabel(group.locations);
               return (
                 <button
                   key={group.date}
@@ -326,7 +344,9 @@ export function Gallery({ items }: { items: Memory[] }) {
                         active ? "text-accent" : "text-muted/80"
                       }`}
                     >
-                      {group.location} · {group.items.length}
+                      {locationLabel
+                        ? `${locationLabel} · ${group.items.length}`
+                        : group.items.length}
                     </span>
                   </span>
                 </button>
@@ -343,9 +363,11 @@ export function Gallery({ items }: { items: Memory[] }) {
               <CalendarIcon />
               {formatDate(activeGroup.date)}
             </p>
-            <h2 className="mt-1 font-display text-4xl leading-none text-ink">
-              {activeGroup.location}
-            </h2>
+            {activeLocationLabel ? (
+              <h2 className="mt-1 font-display text-4xl leading-none text-ink">
+                {activeLocationLabel}
+              </h2>
+            ) : null}
           </div>
           <p className="text-sm text-muted">
             {activeGroup.items.length}{" "}

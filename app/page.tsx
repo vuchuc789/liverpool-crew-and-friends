@@ -1,12 +1,109 @@
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { listMedia } from "@/lib/media-store";
 import { Gallery } from "./gallery";
-import { memories } from "./gallery-data";
 import { ThemeSwitcher } from "./theme-switcher";
 
-export default function Home() {
-  const photoCount = memories.filter((m) => m.type === "photo").length;
-  const videoCount = memories.filter((m) => m.type === "video").length;
+function GallerySkeleton() {
+  return (
+    <div role="status" aria-label="Loading gallery" className="animate-pulse">
+      <div className="mb-10 flex gap-8 overflow-hidden">
+        {[0, 1, 2, 3].map((index) => (
+          <div key={index} className="flex min-w-[104px] flex-col items-center gap-3">
+            <span className="size-[15px] rounded-full bg-line" />
+            <span className="h-5 w-20 rounded-md bg-line" />
+            <span className="h-3 w-16 rounded-md bg-line" />
+          </div>
+        ))}
+      </div>
+      <div className="mb-6 flex items-end justify-between gap-3">
+        <div className="space-y-2">
+          <span className="block h-3 w-28 rounded-md bg-line" />
+          <span className="block h-9 w-48 rounded-md bg-line" />
+        </div>
+        <span className="h-4 w-20 rounded-md bg-line" />
+      </div>
+      <div className="columns-1 gap-4 sm:columns-2 lg:columns-3">
+        {[0, 1, 2, 3, 4, 5].map((index) => (
+          <div
+            key={index}
+            className="mb-4 aspect-[4/3] w-full break-inside-avoid rounded-2xl border border-line bg-card"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
+async function GalleryContent() {
+  await connection();
+  const items = await listMedia();
+  const photoCount = items.filter((m) => m.type === "photo").length;
+  const videoCount = items.filter((m) => m.type === "video").length;
+
+  return (
+    <>
+      <section className="flex flex-col gap-8 py-12 sm:py-16 lg:flex-row lg:items-end lg:justify-between">
+        <div className="max-w-2xl">
+          <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-line bg-card/60 px-3 py-1 text-[11px] font-medium tracking-[0.18em] text-muted uppercase">
+            <span className="size-1.5 rounded-full bg-accent" />
+            Liverpool · Est. 2026
+          </p>
+          <h1 className="font-display text-6xl leading-[0.9] tracking-tight text-ink sm:text-7xl lg:text-8xl">
+            Good times,
+            <br />
+            <span className="text-accent italic">kept close.</span>
+          </h1>
+          <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted">
+            Photos and videos from the Liverpool crew — the nights out, the
+            match days, the quiet Sunday afternoons, and everything in between.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3 lg:flex-col lg:items-end">
+          <div className="flex gap-6 rounded-2xl border border-line bg-card/60 px-5 py-4">
+            <div>
+              <p className="font-display text-3xl leading-none text-ink">
+                {photoCount}
+              </p>
+              <p className="mt-1 text-xs text-muted">Photos</p>
+            </div>
+            <div className="w-px bg-line" />
+            <div>
+              <p className="font-display text-3xl leading-none text-ink">
+                {videoCount}
+              </p>
+              <p className="mt-1 text-xs text-muted">Videos</p>
+            </div>
+          </div>
+          <Link
+            href="/admin"
+            className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition hover:opacity-90"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="size-4"
+              aria-hidden
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Add a memory
+          </Link>
+        </div>
+      </section>
+
+      <Gallery items={items} />
+    </>
+  );
+}
+
+export default function Home() {
   return (
     <div className="relative min-h-full overflow-hidden">
       <div
@@ -52,61 +149,9 @@ export default function Home() {
       </header>
 
       <main className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-20 sm:px-6 lg:px-8">
-        <section className="flex flex-col gap-8 py-12 sm:py-16 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
-            <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-line bg-card/60 px-3 py-1 text-[11px] font-medium tracking-[0.18em] text-muted uppercase">
-              <span className="size-1.5 rounded-full bg-accent" />
-              Liverpool · Est. 2026
-            </p>
-            <h1 className="font-display text-6xl leading-[0.9] tracking-tight text-ink sm:text-7xl lg:text-8xl">
-              Good times,
-              <br />
-              <span className="text-accent italic">kept close.</span>
-            </h1>
-            <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted">
-              Photos and videos from the Liverpool crew — the nights out, the
-              match days, the quiet Sunday afternoons, and everything in between.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-end gap-3 lg:flex-col lg:items-end">
-            <div className="flex gap-6 rounded-2xl border border-line bg-card/60 px-5 py-4">
-              <div>
-                <p className="font-display text-3xl leading-none text-ink">
-                  {photoCount}
-                </p>
-                <p className="mt-1 text-xs text-muted">Photos</p>
-              </div>
-              <div className="w-px bg-line" />
-              <div>
-                <p className="font-display text-3xl leading-none text-ink">
-                  {videoCount}
-                </p>
-                <p className="mt-1 text-xs text-muted">Videos</p>
-              </div>
-            </div>
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition hover:opacity-90"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="size-4"
-                aria-hidden
-              >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              Add a memory
-            </Link>
-          </div>
-        </section>
-
-        <Gallery items={memories} />
+        <Suspense fallback={<GallerySkeleton />}>
+          <GalleryContent />
+        </Suspense>
       </main>
 
       <footer className="relative z-10 border-t border-line">
