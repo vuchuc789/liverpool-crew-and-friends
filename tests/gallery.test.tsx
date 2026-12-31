@@ -145,6 +145,20 @@ describe("Gallery", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("renders the lightbox in a portal with a working close button", async () => {
+    const user = userEvent.setup();
+    render(<Gallery items={items} />);
+
+    await user.click(
+      screen.getByRole("button", { name: "Open Docks at golden hour" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.parentElement).toBe(document.body);
+
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("handles missing posters, missing dimensions, and hostile captions safely", () => {
     render(<Gallery items={items} />);
 

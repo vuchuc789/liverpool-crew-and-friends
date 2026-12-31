@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   formatDuration,
   formatLocationLabel,
@@ -196,12 +197,12 @@ function Lightbox({
 
   const caption = memory.caption ?? "Memory";
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={caption}
-      className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex flex-col bg-black/95 backdrop-blur-sm"
       onClick={onClose}
     >
       <div className="flex items-center justify-between px-4 py-4 sm:px-6">
@@ -275,7 +276,8 @@ function Lightbox({
             : formatDate(memory.takenAt)}
         </p>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
