@@ -14,7 +14,7 @@ export function HeaderMenu() {
       onChange={(event) => {
         if (event.target.value === "/") router.push("/");
       }}
-      className="min-w-0 flex-1 rounded-full border border-line bg-card/60 px-3 py-2 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30 sm:hidden"
+      className="w-auto shrink-0 rounded-full border border-line bg-card/60 px-3 py-2 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30 sm:hidden"
     >
       <option value="/">Gallery</option>
       <option value="games" disabled>
