@@ -26,11 +26,14 @@ function user(role: SessionUser["role"]): SessionUser {
   };
 }
 
-function uploadRequest(headers: Record<string, string> = {}) {
+function uploadRequest(pathname = "memories/member-1/test.jpg") {
   return new Request("http://x/api/upload", {
     method: "POST",
-    headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify({ type: "blob.generate-client-token", payload: {} }),
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      type: "blob.generate-client-token",
+      payload: { pathname },
+    }),
   });
 }
 
@@ -39,8 +42,10 @@ describe("POST /api/upload", () => {
     getRequestUserMock.mockReset();
     handleUploadMock.mockReset();
     handleUploadMock.mockImplementation(
-      async ({ onBeforeGenerateToken, onUploadCompleted }) => {
-        const options = await onBeforeGenerateToken("memories/test.jpg", null);
+      async ({ body, onBeforeGenerateToken, onUploadCompleted }) => {
+        const pathname =
+          (body.payload as { pathname?: string } | undefined)?.pathname ?? "";
+        const options = await onBeforeGenerateToken(pathname, null);
         return {
           token: onUploadCompleted
             ? { ...options, callbackUrl: "https://x/api/upload" }
@@ -86,7 +91,7 @@ describe("POST /api/upload", () => {
 
   it("returns upload token options for an admin", async () => {
     getRequestUserMock.mockResolvedValue(user("admin"));
-    const response = await POST(uploadRequest());
+    const response = await POST(uploadRequest("memories/admin-1/test.jpg"));
 
     expect(response.status).toBe(200);
     expect(handleUploadMock).toHaveBeenCalledTimes(1);
@@ -94,6 +99,34 @@ describe("POST /api/upload", () => {
     expect(body.token.allowedContentTypes).toEqual(["image/*", "video/*"]);
     expect(body.token.maximumSizeInBytes).toBe(MAX_UPLOAD_BYTES);
     expect(body.token.addRandomSuffix).toBe(true);
+  });
+
+  it("accepts an owned poster path", async () => {
+    getRequestUserMock.mockResolvedValue(user("member"));
+    const response = await POST(uploadRequest("posters/member-1/poster.jpg"));
+
+    expect(response.status).toBe(200);
+    expect(handleUploadMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects another user's media path", async () => {
+    getRequestUserMock.mockResolvedValue(user("member"));
+    const response = await POST(uploadRequest("memories/other/test.jpg"));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Upload path is not owned by the current user",
+    });
+  });
+
+  it("rejects another user's poster path", async () => {
+    getRequestUserMock.mockResolvedValue(user("member"));
+    const response = await POST(uploadRequest("posters/other/poster.jpg"));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Upload path is not owned by the current user",
+    });
   });
 
   it("does not register an upload-completed callback on the client token", async () => {

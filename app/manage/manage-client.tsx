@@ -17,10 +17,12 @@ import {
   type CreateMediaInput,
   type GalleryMedia,
 } from "@/lib/media";
+import { mediaPathPrefix, posterPathPrefix } from "@/lib/upload-paths";
 import { captureVideoMetadata } from "./capture-video-poster";
 
 type ManageClientProps = {
   role: "member" | "admin";
+  userId: string;
 };
 
 type SelectedFile = {
@@ -69,7 +71,7 @@ async function readError(response: Response, fallback: string) {
   return fallback;
 }
 
-export function ManageClient({ role }: ManageClientProps): JSX.Element {
+export function ManageClient({ role, userId }: ManageClientProps): JSX.Element {
   const [items, setItems] = useState<GalleryMedia[]>([]);
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -183,9 +185,9 @@ export function ManageClient({ role }: ManageClientProps): JSX.Element {
             ? await captureVideoMetadata(file)
             : null;
 
-        const pathname = `memories/${crypto.randomUUID()}-${sanitizeFileName(
-          file.name,
-        )}`;
+        const pathname = `${mediaPathPrefix(
+          userId,
+        )}${crypto.randomUUID()}-${sanitizeFileName(file.name)}`;
         const uploadedFile = await upload(pathname, file, {
           access: "public",
           handleUploadUrl: "/api/upload",
@@ -205,7 +207,9 @@ export function ManageClient({ role }: ManageClientProps): JSX.Element {
         let posterUrl: string | null = null;
         let posterPathname: string | null = null;
         if (videoMetadata?.posterBlob) {
-          const posterPath = `posters/${crypto.randomUUID()}.jpg`;
+          const posterPath = `${posterPathPrefix(
+            userId,
+          )}${crypto.randomUUID()}.jpg`;
           const uploadedPoster = await upload(
             posterPath,
             videoMetadata.posterBlob,

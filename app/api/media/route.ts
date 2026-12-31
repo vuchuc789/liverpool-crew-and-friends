@@ -1,6 +1,7 @@
 import { getRequestUser, type SessionUser } from "@/lib/authz";
 import { createMediaSchema } from "@/lib/media";
 import { createMedia, listMedia, listMediaByOwner } from "@/lib/media-store";
+import { isOwnedMediaPath, isOwnedPosterPath } from "@/lib/upload-paths";
 
 async function requireMemberApi(
   request: Request,
@@ -48,6 +49,22 @@ export async function POST(request: Request) {
     return Response.json(
       { error: "Invalid media metadata", issues: parsed.error.issues },
       { status: 400 },
+    );
+  }
+
+  if (!isOwnedMediaPath(auth.user.id, parsed.data.pathname)) {
+    return Response.json(
+      { error: "Media pathname is not owned by the current user" },
+      { status: 403 },
+    );
+  }
+  if (
+    parsed.data.posterPathname != null &&
+    !isOwnedPosterPath(auth.user.id, parsed.data.posterPathname)
+  ) {
+    return Response.json(
+      { error: "Poster pathname is not owned by the current user" },
+      { status: 403 },
     );
   }
 

@@ -118,11 +118,11 @@ describe("ManageClient", () => {
       return jsonResponse({ error: "not found" }, 404);
     });
 
-    const { unmount } = render(<ManageClient role="member" />);
+    const { unmount } = render(<ManageClient role="member" userId="member-1" />);
     expect(screen.queryByRole("link", { name: "Manage users" })).toBeNull();
     unmount();
 
-    render(<ManageClient role="admin" />);
+    render(<ManageClient role="admin" userId="admin-1" />);
     expect(
       screen.getByRole("link", { name: "Manage users" }).getAttribute("href"),
     ).toBe("/admin/users");
@@ -140,7 +140,7 @@ describe("ManageClient", () => {
       return jsonResponse({ error: "not found" }, 404);
     });
 
-    render(<ManageClient role="member" />);
+    render(<ManageClient role="member" userId="member-1" />);
 
     expect(await screen.findByText("Existing photo")).toBeTruthy();
     expect(screen.getByText("Existing video")).toBeTruthy();
@@ -191,7 +191,7 @@ describe("ManageClient", () => {
         makeUploadResult(pathname, options.contentType ?? file.type),
     );
 
-    const { container } = render(<ManageClient role="member" />);
+    const { container } = render(<ManageClient role="member" userId="member-1" />);
     await screen.findByLabelText("Location");
 
     const photoA = new File(["aaa"], "beach.jpg", { type: "image/jpeg" });
@@ -227,7 +227,9 @@ describe("ManageClient", () => {
     }
     expect(uploadMock.mock.calls[0][1]).toBe(photoA);
     expect(uploadMock.mock.calls[1][1]).toBe(photoB);
-    expect(uploadMock.mock.calls[0][0]).toMatch(/^memories\/.+-beach\.jpg$/);
+    expect(uploadMock.mock.calls[0][0]).toMatch(
+      /^memories\/member-1\/.+-beach\.jpg$/,
+    );
 
     await waitFor(() => {
       expect(getPostMediaBodies(fetchMock)).toHaveLength(2);
@@ -294,7 +296,7 @@ describe("ManageClient", () => {
       makeUploadResult(pathname, file.type),
     );
 
-    const { container } = render(<ManageClient role="member" />);
+    const { container } = render(<ManageClient role="member" userId="member-1" />);
     await screen.findByLabelText("Location");
 
     const video = new File(["video-bytes"], "clip.mp4", { type: "video/mp4" });
@@ -357,7 +359,7 @@ describe("ManageClient", () => {
         makeUploadResult(pathname, options.contentType ?? file.type),
     );
 
-    const { container } = render(<ManageClient role="member" />);
+    const { container } = render(<ManageClient role="member" userId="member-1" />);
     await screen.findByLabelText("Location");
 
     const video = new File(["video-bytes"], "clip.mp4", { type: "video/mp4" });
@@ -375,7 +377,7 @@ describe("ManageClient", () => {
     expect(uploadMock).toHaveBeenCalledTimes(2);
     const [videoCall, posterCall] = uploadMock.mock.calls;
     expect(videoCall[1]).toBe(video);
-    expect(posterCall[0]).toMatch(/^posters\/.+\.jpg$/);
+    expect(posterCall[0]).toMatch(/^posters\/member-1\/.+\.jpg$/);
     expect(posterCall[1]).toBe(posterBlob);
     expect(posterCall[2].contentType).toBe("image/jpeg");
 
@@ -420,7 +422,7 @@ describe("ManageClient", () => {
         makeUploadResult(pathname, options.contentType ?? file.type),
     );
 
-    const { container } = render(<ManageClient role="member" />);
+    const { container } = render(<ManageClient role="member" userId="member-1" />);
     await screen.findByLabelText("Location");
 
     const photo = new File(["aaa"], "beach.jpg", { type: "image/jpeg" });
@@ -466,7 +468,7 @@ describe("ManageClient", () => {
           (init?.method ?? "GET").toUpperCase() === "DELETE",
       ).length;
 
-    render(<ManageClient role="member" />);
+    render(<ManageClient role="member" userId="member-1" />);
 
     const deleteButton = await screen.findByRole("button", {
       name: "Delete Delete me",

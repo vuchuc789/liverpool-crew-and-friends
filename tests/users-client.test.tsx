@@ -173,6 +173,21 @@ describe("UsersClient", () => {
     ).toBe(true);
   });
 
+  it("shows an alert without the empty state when loading fails", async () => {
+    stubFetch((method, url) => {
+      if (method === "GET" && url === "/api/admin/users") {
+        return jsonResponse({ error: "Failed to load users" }, 500);
+      }
+      return jsonResponse({ error: "not found" }, 404);
+    });
+
+    render(<UsersClient />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Failed to load users");
+    expect(screen.queryByText("No users yet.")).toBeNull();
+  });
+
   it("shows an alert with the server error when saving fails", async () => {
     const user = userEvent.setup();
     stubFetch((method, url) => {

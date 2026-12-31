@@ -114,7 +114,7 @@ export function UsersClient(): JSX.Element {
         </p>
       ) : null}
 
-      {!loading && users.length === 0 ? (
+      {!loading && !error && users.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line px-5 py-10 text-center text-sm text-muted">
           No users yet.
         </p>

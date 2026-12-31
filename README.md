@@ -8,8 +8,8 @@ memory day.
 
 Media files are uploaded directly from the browser to Vercel Blob and their
 metadata is stored in Neon Postgres (via Drizzle ORM). Authentication is handled
-by Better Auth with database sessions stored in Postgres. Every page requires
-sign-in.
+by Better Auth with database sessions stored in Postgres. Every page except
+`/login` (the public sign-in entry point) requires sign-in.
 
 ## Authentication and roles
 

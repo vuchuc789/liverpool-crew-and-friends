@@ -134,8 +134,8 @@ describe("media routes", () => {
 
   describe("POST /api/media", () => {
     const input = {
-      blobUrl: "https://blob.example/memories/photo.jpg",
-      pathname: "memories/photo.jpg",
+      blobUrl: "https://blob.example/memories/member-1/photo.jpg",
+      pathname: "memories/member-1/photo.jpg",
       contentType: "image/jpeg",
       size: 2048,
       width: 1200,
@@ -216,6 +216,66 @@ describe("media routes", () => {
       expect(response.status).toBe(201);
       expect(createMediaMock).toHaveBeenCalledWith(input, "member-1");
       expect(await response.json()).toEqual({ item: sampleItem });
+    });
+
+    it("rejects a pathname owned by another user", async () => {
+      getRequestUserMock.mockResolvedValue(user("member"));
+      const response = await POST(
+        postRequest({
+          ...input,
+          blobUrl: "https://blob.example/memories/other/photo.jpg",
+          pathname: "memories/other/photo.jpg",
+        }),
+      );
+
+      expect(response.status).toBe(403);
+      expect(createMediaMock).not.toHaveBeenCalled();
+    });
+
+    it("rejects a poster pathname owned by another user", async () => {
+      getRequestUserMock.mockResolvedValue(user("member"));
+      const response = await POST(
+        postRequest({
+          ...input,
+          posterUrl: "https://blob.example/posters/other/poster.jpg",
+          posterPathname: "posters/other/poster.jpg",
+        }),
+      );
+
+      expect(response.status).toBe(403);
+      expect(createMediaMock).not.toHaveBeenCalled();
+    });
+
+    it("accepts a member's own media and poster paths", async () => {
+      getRequestUserMock.mockResolvedValue(user("member"));
+      createMediaMock.mockResolvedValue(sampleItem);
+      const ownedInput = {
+        ...input,
+        posterUrl: "https://blob.example/posters/member-1/poster.jpg",
+        posterPathname: "posters/member-1/poster.jpg",
+      };
+
+      const response = await POST(postRequest(ownedInput));
+
+      expect(response.status).toBe(201);
+      expect(createMediaMock).toHaveBeenCalledWith(ownedInput, "member-1");
+    });
+
+    it("accepts an admin's own media and poster paths", async () => {
+      getRequestUserMock.mockResolvedValue(user("admin"));
+      createMediaMock.mockResolvedValue(sampleItem);
+      const ownedInput = {
+        ...input,
+        blobUrl: "https://blob.example/memories/admin-1/photo.jpg",
+        pathname: "memories/admin-1/photo.jpg",
+        posterUrl: "https://blob.example/posters/admin-1/poster.jpg",
+        posterPathname: "posters/admin-1/poster.jpg",
+      };
+
+      const response = await POST(postRequest(ownedInput));
+
+      expect(response.status).toBe(201);
+      expect(createMediaMock).toHaveBeenCalledWith(ownedInput, "admin-1");
     });
   });
 

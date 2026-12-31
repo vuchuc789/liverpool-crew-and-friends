@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,8 +33,49 @@ describe("SignOutButton", () => {
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
+    await waitFor(() => {
+      expect(push).toHaveBeenCalledWith("/login");
+    });
     expect(signOut).toHaveBeenCalledTimes(1);
-    expect(push).toHaveBeenCalledWith("/login");
     expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("stays on the page and shows an alert when sign-out rejects", async () => {
+    const user = userEvent.setup();
+    signOut.mockRejectedValue(new Error("Network down"));
+    render(<SignOutButton />);
+
+    const button = screen.getByRole("button", {
+      name: "Sign out",
+    }) as HTMLButtonElement;
+    await user.click(button);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Network down");
+    expect(push).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(button.disabled).toBe(false);
+    });
+  });
+
+  it("stays on the page and shows an alert when sign-out returns an error", async () => {
+    const user = userEvent.setup();
+    signOut.mockResolvedValue({ error: { message: "Session expired" } });
+    render(<SignOutButton />);
+
+    const button = screen.getByRole("button", {
+      name: "Sign out",
+    }) as HTMLButtonElement;
+    await user.click(button);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Session expired");
+    expect(push).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(button.disabled).toBe(false);
+    });
   });
 });
