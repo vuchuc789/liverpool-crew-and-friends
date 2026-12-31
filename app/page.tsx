@@ -46,10 +46,6 @@ async function GalleryContent() {
     <>
       <section className="flex flex-col gap-8 py-12 sm:py-16 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl">
-          <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-line bg-card/60 px-3 py-1 text-[11px] font-medium tracking-[0.18em] text-muted uppercase">
-            <span className="size-1.5 rounded-full bg-accent" />
-            Liverpool · Est. 2026
-          </p>
           <h1 className="font-display text-6xl leading-[0.9] tracking-tight text-ink sm:text-7xl lg:text-8xl">
             Good times,
             <br />
