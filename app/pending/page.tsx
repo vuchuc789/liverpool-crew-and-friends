@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { SignOutButton } from "@/app/sign-out-button";
 import { requireUser } from "@/lib/authz";
 
+export const instant = false;
+
 export default async function PendingPage() {
   await connection();
   const user = await requireUser();

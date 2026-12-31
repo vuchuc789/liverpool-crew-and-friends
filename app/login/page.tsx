@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { getSessionUser } from "@/lib/authz";
 import { LoginButtons } from "./login-buttons";
 
+export const instant = false;
+
 export default async function LoginPage() {
   await connection();
   const user = await getSessionUser();

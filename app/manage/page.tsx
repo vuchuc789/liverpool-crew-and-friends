@@ -4,6 +4,8 @@ import { AppHeader } from "@/app/app-header";
 import { requireMember } from "@/lib/authz";
 import { ManageClient } from "./manage-client";
 
+export const instant = false;
+
 export default async function ManagePage() {
   await connection();
   const user = await requireMember();
