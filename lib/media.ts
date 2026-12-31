@@ -134,5 +134,5 @@ export const createMediaSchema = z.object({
   }),
   posterUrl: z.string().url().nullable().optional(),
   posterPathname: z.string().trim().min(1).nullable().optional(),
-  durationSeconds: z.number().finite().nonnegative().nullable().optional(),
+  durationSeconds: z.number().int().finite().nonnegative().nullable().optional(),
 }) satisfies z.ZodType<CreateMediaInput>;

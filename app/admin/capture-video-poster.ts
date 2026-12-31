@@ -76,7 +76,7 @@ export async function captureVideoMetadata(file: File): Promise<VideoMetadata> {
     }
 
     const durationSeconds = Number.isFinite(video.duration)
-      ? video.duration
+      ? Math.round(video.duration)
       : null;
 
     if (durationSeconds !== null) {

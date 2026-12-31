@@ -225,13 +225,16 @@ export function AdminClient(): JSX.Element {
 
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (uploading || selectedFiles.length === 0) return;
+    const pendingFiles = selectedFiles.filter(
+      (entry) => entry.status === "ready" || entry.status === "error",
+    );
+    if (uploading || pendingFiles.length === 0) return;
 
     setUploading(true);
     const batchLocation = location.trim() || null;
     const batchTakenAt = takenAt;
 
-    for (const entry of selectedFiles) {
+    for (const entry of pendingFiles) {
       updateSelectedFile(entry.id, {
         status: "uploading",
         progress: 0,
@@ -293,7 +296,10 @@ export function AdminClient(): JSX.Element {
           takenAt: batchTakenAt,
           posterUrl,
           posterPathname,
-          durationSeconds: videoMetadata?.durationSeconds ?? null,
+          durationSeconds:
+            videoMetadata?.durationSeconds == null
+              ? null
+              : Math.round(videoMetadata.durationSeconds),
         };
 
         const response = await fetch("/api/media", {
@@ -328,6 +334,10 @@ export function AdminClient(): JSX.Element {
 
     setUploading(false);
   }
+
+  const pendingCount = selectedFiles.filter(
+    (entry) => entry.status === "ready" || entry.status === "error",
+  ).length;
 
   async function handleDelete(item: GalleryMedia) {
     setDeletingId(item.id);
@@ -496,7 +506,7 @@ export function AdminClient(): JSX.Element {
                             ? "Failed"
                             : "Ready"}
                     </span>
-                    {!uploading && entry.status !== "uploaded" ? (
+                    {!uploading ? (
                       <button
                         type="button"
                         onClick={() => removeSelectedFile(entry.id)}
@@ -547,14 +557,16 @@ export function AdminClient(): JSX.Element {
 
         <button
           type="submit"
-          disabled={uploading || selectedFiles.length === 0}
+          disabled={uploading || pendingCount === 0}
           className="inline-flex items-center justify-center rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-60"
         >
           {uploading
             ? "Uploading…"
-            : `Upload ${selectedFiles.length} ${
-                selectedFiles.length === 1 ? "file" : "files"
-              }`}
+            : pendingCount === 0
+              ? "All uploaded"
+              : `Upload ${pendingCount} ${
+                  pendingCount === 1 ? "file" : "files"
+                }`}
         </button>
       </form>
 

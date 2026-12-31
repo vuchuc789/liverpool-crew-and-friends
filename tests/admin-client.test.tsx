@@ -339,6 +339,137 @@ describe("AdminClient", () => {
     expect(body.height).toBeNull();
   });
 
+  it("uploads a video poster and rounds fractional duration in the payload", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch((method, url, body) => {
+      if (method === "GET" && url === "/api/admin/session") {
+        return jsonResponse({ authenticated: true });
+      }
+      if (method === "GET" && url === "/api/media") {
+        return jsonResponse({ items: [] });
+      }
+      if (method === "POST" && url === "/api/media") {
+        const input = body as Record<string, unknown>;
+        return jsonResponse(
+          {
+            item: makeMedia({
+              id: "video-1",
+              type: "video",
+              url: String(input.blobUrl),
+              posterUrl: (input.posterUrl as string | null) ?? null,
+              caption: (input.caption as string | null) ?? null,
+              takenAt: String(input.takenAt),
+            }),
+          },
+          201,
+        );
+      }
+      return jsonResponse({ error: "not found" }, 404);
+    });
+
+    const posterBlob = new Blob(["poster"], { type: "image/jpeg" });
+    captureMock.mockResolvedValue({
+      posterBlob,
+      width: 1280,
+      height: 720,
+      durationSeconds: 12.6,
+    });
+    uploadMock.mockImplementation(
+      async (pathname: string, file: Blob, options: { contentType?: string }) =>
+        makeUploadResult(pathname, options.contentType ?? file.type),
+    );
+
+    const { container } = render(<AdminClient />);
+    await screen.findByLabelText("Location");
+
+    const video = new File(["video-bytes"], "clip.mp4", { type: "video/mp4" });
+    const fileInput = container.querySelector<HTMLInputElement>(
+      'input[type="file"]',
+    );
+    await user.upload(fileInput as HTMLInputElement, video);
+    await user.click(screen.getByRole("button", { name: /Upload 1 file/ }));
+
+    await waitFor(() => {
+      expect(getPostMediaBodies(fetchMock)).toHaveLength(1);
+    });
+
+    expect(captureMock).toHaveBeenCalledWith(video);
+    expect(uploadMock).toHaveBeenCalledTimes(2);
+    const [videoCall, posterCall] = uploadMock.mock.calls;
+    expect(videoCall[1]).toBe(video);
+    expect(posterCall[0]).toMatch(/^posters\/.+\.jpg$/);
+    expect(posterCall[1]).toBe(posterBlob);
+    expect(posterCall[2].contentType).toBe("image/jpeg");
+
+    const [body] = getPostMediaBodies(fetchMock);
+    expect(body.contentType).toBe("video/mp4");
+    expect(body.durationSeconds).toBe(13);
+    expect(body.width).toBe(1280);
+    expect(body.height).toBe(720);
+    expect(body.posterUrl).toBe(
+      makeUploadResult(posterCall[0], "image/jpeg").url,
+    );
+    expect(body.posterPathname).toBe(posterCall[0]);
+  });
+
+  it("does not re-upload already uploaded files and lets uploaded rows be removed", async () => {
+    const user = userEvent.setup();
+    let nextId = 0;
+    const fetchMock = stubFetch((method, url, body) => {
+      if (method === "GET" && url === "/api/admin/session") {
+        return jsonResponse({ authenticated: true });
+      }
+      if (method === "GET" && url === "/api/media") {
+        return jsonResponse({ items: [] });
+      }
+      if (method === "POST" && url === "/api/media") {
+        nextId += 1;
+        const input = body as Record<string, unknown>;
+        return jsonResponse(
+          {
+            item: makeMedia({
+              id: `new-${nextId}`,
+              url: String(input.blobUrl),
+              caption: (input.caption as string | null) ?? null,
+              takenAt: String(input.takenAt),
+            }),
+          },
+          201,
+        );
+      }
+      return jsonResponse({ error: "not found" }, 404);
+    });
+
+    uploadMock.mockImplementation(
+      async (pathname: string, file: File, options: { contentType?: string }) =>
+        makeUploadResult(pathname, options.contentType ?? file.type),
+    );
+
+    const { container } = render(<AdminClient />);
+    await screen.findByLabelText("Location");
+
+    const photo = new File(["aaa"], "beach.jpg", { type: "image/jpeg" });
+    const fileInput = container.querySelector<HTMLInputElement>(
+      'input[type="file"]',
+    );
+    await user.upload(fileInput as HTMLInputElement, photo);
+    await user.click(screen.getByRole("button", { name: /Upload 1 file/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "All uploaded" })).toBeTruthy();
+    });
+    expect(uploadMock).toHaveBeenCalledTimes(1);
+    expect(getPostMediaBodies(fetchMock)).toHaveLength(1);
+
+    fireEvent.submit(container.querySelector("form") as HTMLFormElement);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(uploadMock).toHaveBeenCalledTimes(1);
+    expect(getPostMediaBodies(fetchMock)).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.queryByText("beach.jpg")).toBeNull();
+  });
+
   it("deletes media and removes it from the list", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch((method, url) => {

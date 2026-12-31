@@ -72,5 +72,8 @@ describe("media domain", () => {
     expect(createMediaSchema.safeParse({ ...base, contentType: "application/pdf" }).success).toBe(false);
     expect(createMediaSchema.safeParse({ ...base, size: MAX_UPLOAD_BYTES + 1 }).success).toBe(false);
     expect(createMediaSchema.safeParse({ ...base, takenAt: "2026-02-30" }).success).toBe(false);
+    expect(createMediaSchema.safeParse({ ...base, durationSeconds: 10 }).success).toBe(true);
+    expect(createMediaSchema.safeParse({ ...base, durationSeconds: 10.5 }).success).toBe(false);
+    expect(createMediaSchema.safeParse({ ...base, durationSeconds: -1 }).success).toBe(false);
   });
 });
