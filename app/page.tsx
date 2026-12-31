@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { listMedia } from "@/lib/media-store";
 import { Gallery } from "./gallery";
+import { HeaderMenu } from "./header-menu";
 import { ThemeSwitcher } from "./theme-switcher";
 
 function GallerySkeleton() {
@@ -46,10 +47,6 @@ async function GalleryContent() {
     <>
       <section className="flex flex-col gap-8 py-12 sm:py-16 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl">
-          <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-line bg-card/60 px-3 py-1 text-[11px] font-medium tracking-[0.18em] text-muted uppercase">
-            <span className="size-1.5 rounded-full bg-accent" />
-            Liverpool · Est. 2026
-          </p>
           <h1 className="font-display text-6xl leading-[0.9] tracking-tight text-ink sm:text-7xl lg:text-8xl">
             Good times,
             <br />
@@ -105,14 +102,14 @@ async function GalleryContent() {
 
 export default function Home() {
   return (
-    <div className="relative min-h-full overflow-hidden">
+    <div className="relative flex min-h-dvh flex-1 flex-col overflow-hidden">
       <div
         aria-hidden
         className="theme-glow pointer-events-none absolute inset-x-0 top-0 -z-0 h-[520px]"
       />
 
       <header className="sticky top-0 z-40 border-b border-line bg-page/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex min-h-16 w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:h-16 sm:flex-nowrap sm:px-6 sm:py-0 lg:px-8">
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
             <span className="flex size-8 items-center justify-center rounded-lg bg-accent font-display text-lg leading-none text-accent-ink">
               LC
@@ -122,33 +119,28 @@ export default function Home() {
             </span>
           </Link>
 
-          <div className="flex items-center gap-2 sm:gap-4">
-            <nav className="flex items-center gap-1 text-sm">
+          <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:justify-start sm:gap-4">
+            <nav className="hidden items-center gap-1 text-sm sm:flex">
               <Link
                 href="/"
                 className="rounded-full bg-pill px-3 py-1.5 font-medium text-ink"
               >
                 Gallery
               </Link>
-              <span className="hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-muted sm:inline-flex">
+              <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-muted">
                 Games
                 <span className="rounded-full bg-pill px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
                   Soon
                 </span>
               </span>
-              <Link
-                href="/admin"
-                className="rounded-full px-3 py-1.5 text-muted transition hover:text-ink"
-              >
-                Admin
-              </Link>
             </nav>
+            <HeaderMenu />
             <ThemeSwitcher />
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-20 sm:px-6 lg:px-8">
+      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 pb-20 sm:px-6 lg:px-8">
         <Suspense fallback={<GallerySkeleton />}>
           <GalleryContent />
         </Suspense>

@@ -76,6 +76,7 @@ export function AdminClient(): JSX.Element {
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<GalleryMedia | null>(null);
 
   const today = useSyncExternalStore(
     subscribeToNothing,
@@ -85,6 +86,7 @@ export function AdminClient(): JSX.Element {
   const [takenAtOverride, setTakenAt] = useState<string | null>(null);
   const takenAt = takenAtOverride ?? today;
   const [location, setLocation] = useState("");
+  const [event, setEvent] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([]);
   const [uploading, setUploading] = useState(false);
   const fileIdRef = useRef(0);
@@ -186,6 +188,7 @@ export function AdminClient(): JSX.Element {
     setItems([]);
     setSelectedFiles([]);
     setLocation("");
+    setEvent("");
     setStatus("locked");
   }
 
@@ -223,8 +226,8 @@ export function AdminClient(): JSX.Element {
     setSelectedFiles((current) => current.filter((entry) => entry.id !== id));
   }
 
-  async function handleUpload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleUpload(submitEvent: FormEvent<HTMLFormElement>) {
+    submitEvent.preventDefault();
     const pendingFiles = selectedFiles.filter(
       (entry) => entry.status === "ready" || entry.status === "error",
     );
@@ -232,6 +235,7 @@ export function AdminClient(): JSX.Element {
 
     setUploading(true);
     const batchLocation = location.trim() || null;
+    const batchEvent = event.trim() || null;
     const batchTakenAt = takenAt;
 
     for (const entry of pendingFiles) {
@@ -293,6 +297,7 @@ export function AdminClient(): JSX.Element {
           height: videoMetadata?.height ?? null,
           caption: entry.caption.trim() || null,
           location: batchLocation,
+          event: batchEvent,
           takenAt: batchTakenAt,
           posterUrl,
           posterPathname,
@@ -357,6 +362,13 @@ export function AdminClient(): JSX.Element {
     } finally {
       setDeletingId(null);
     }
+  }
+
+  async function confirmDelete() {
+    const item = pendingDelete;
+    if (!item) return;
+    await handleDelete(item);
+    setPendingDelete(null);
   }
 
   if (status === "checking") {
@@ -431,7 +443,7 @@ export function AdminClient(): JSX.Element {
           Upload memories
         </h2>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2">
             <label
               htmlFor="memory-date"
@@ -463,6 +475,23 @@ export function AdminClient(): JSX.Element {
               value={location}
               onChange={(event) => setLocation(event.target.value)}
               placeholder="Albert Dock"
+              className="w-full rounded-xl border border-line bg-page px-4 py-2.5 text-ink outline-none transition placeholder:text-muted/60 focus:border-accent focus:ring-2 focus:ring-accent/30"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label
+              htmlFor="memory-event"
+              className="block text-sm font-medium text-ink"
+            >
+              Event
+            </label>
+            <input
+              id="memory-event"
+              type="text"
+              value={event}
+              onChange={(event) => setEvent(event.target.value)}
+              placeholder="Christmas 2025"
               className="w-full rounded-xl border border-line bg-page px-4 py-2.5 text-ink outline-none transition placeholder:text-muted/60 focus:border-accent focus:ring-2 focus:ring-accent/30"
             />
           </div>
@@ -634,13 +663,14 @@ export function AdminClient(): JSX.Element {
                   </p>
                   <p className="mt-0.5 truncate text-xs text-muted">
                     {item.takenAt}
+                    {item.event ? ` · ${item.event}` : ""}
                     {item.location ? ` · ${item.location}` : ""}
                   </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => handleDelete(item)}
+                  onClick={() => setPendingDelete(item)}
                   disabled={deletingId === item.id}
                   aria-label={`Delete ${label}`}
                   className="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:border-accent hover:text-accent disabled:opacity-60"
@@ -652,6 +682,54 @@ export function AdminClient(): JSX.Element {
           })}
         </ul>
       </section>
+
+      {pendingDelete ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (!deletingId) setPendingDelete(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-dialog-title"
+            className="w-full max-w-md rounded-2xl border border-line bg-card p-6 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2
+              id="delete-dialog-title"
+              className="font-display text-3xl leading-none text-ink"
+            >
+              Delete this memory?
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-muted">
+              “{pendingDelete.caption ?? pendingDelete.id}” will be permanently
+              removed from the gallery. This cannot be undone.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                disabled={deletingId === pendingDelete.id}
+                className="rounded-full border border-line px-4 py-2 text-sm font-medium text-muted transition hover:border-ink/40 hover:text-ink disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDelete()}
+                disabled={deletingId === pendingDelete.id}
+                className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-60"
+              >
+                {deletingId === pendingDelete.id
+                  ? "Deleting…"
+                  : "Delete memory"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

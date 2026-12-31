@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GalleryMedia } from "@/lib/media";
@@ -29,6 +35,7 @@ function makeMedia(overrides: Partial<GalleryMedia>): GalleryMedia {
     height: 900,
     caption: "A memory",
     location: null,
+    event: null,
     takenAt: "2026-08-14",
     durationSeconds: null,
     size: 100,
@@ -178,7 +185,7 @@ describe("AdminClient", () => {
     ).toBe(true);
   });
 
-  it("uploads a batch of photos with shared date/location and per-file captions", async () => {
+  it("uploads a batch of photos with shared date/location/event and per-file captions", async () => {
     const user = userEvent.setup();
     let nextId = 0;
     const fetchMock = stubFetch((method, url, body) => {
@@ -198,6 +205,7 @@ describe("AdminClient", () => {
               url: String(input.blobUrl),
               caption: (input.caption as string | null) ?? null,
               location: (input.location as string | null) ?? null,
+              event: (input.event as string | null) ?? null,
               takenAt: String(input.takenAt),
             }),
           },
@@ -226,6 +234,7 @@ describe("AdminClient", () => {
     await user.upload(fileInput as HTMLInputElement, [photoA, photoB]);
 
     await user.type(screen.getByLabelText("Location"), "Albert Dock");
+    await user.type(screen.getByLabelText("Event"), "Christmas 2025");
     fireEvent.change(screen.getByLabelText("Memory date"), {
       target: { value: "2026-08-14" },
     });
@@ -261,6 +270,10 @@ describe("AdminClient", () => {
     expect(bodies.map((body) => body.location)).toEqual([
       "Albert Dock",
       "Albert Dock",
+    ]);
+    expect(bodies.map((body) => body.event)).toEqual([
+      "Christmas 2025",
+      "Christmas 2025",
     ]);
     expect(bodies.map((body) => body.caption)).toEqual([
       "Beach day",
@@ -470,7 +483,7 @@ describe("AdminClient", () => {
     expect(screen.queryByText("beach.jpg")).toBeNull();
   });
 
-  it("deletes media and removes it from the list", async () => {
+  it("confirms before deleting media and removes it from the list", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch((method, url) => {
       if (method === "GET" && url === "/api/admin/session") {
@@ -487,6 +500,13 @@ describe("AdminClient", () => {
       return jsonResponse({ error: "not found" }, 404);
     });
 
+    const deleteCalls = () =>
+      fetchMock.mock.calls.filter(
+        ([input, init]) =>
+          String(input) === "/api/media/m1" &&
+          (init?.method ?? "GET").toUpperCase() === "DELETE",
+      ).length;
+
     render(<AdminClient />);
 
     const deleteButton = await screen.findByRole("button", {
@@ -494,15 +514,24 @@ describe("AdminClient", () => {
     });
     await user.click(deleteButton);
 
+    let dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Delete this memory?")).toBeTruthy();
+    expect(deleteCalls()).toBe(0);
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(deleteCalls()).toBe(0);
+
+    await user.click(deleteButton);
+    dialog = screen.getByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete memory" }),
+    );
+
     await waitFor(() => {
       expect(screen.queryByText("Delete me")).toBeNull();
     });
-    expect(
-      fetchMock.mock.calls.some(
-        ([input, init]) =>
-          String(input) === "/api/media/m1" &&
-          (init?.method ?? "GET").toUpperCase() === "DELETE",
-      ),
-    ).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(deleteCalls()).toBe(1);
   });
 });

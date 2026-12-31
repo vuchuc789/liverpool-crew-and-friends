@@ -34,4 +34,25 @@ describe("ThemeSwitcher", () => {
     });
     expect(yellow).toBeTruthy();
   });
+
+  it("opens a color-swatch dropdown for small screens", async () => {
+    const user = userEvent.setup();
+    render(<ThemeSwitcher />);
+
+    const trigger = screen.getByRole("button", { name: "Theme" });
+    expect(
+      screen.queryByRole("button", { name: "Pastel yellow theme option" }),
+    ).toBeNull();
+
+    await user.click(trigger);
+    await user.click(
+      screen.getByRole("button", { name: "Pastel yellow theme option" }),
+    );
+
+    expect(document.documentElement.dataset.theme).toBe("yellow");
+    expect(localStorage.getItem("lcf-theme")).toBe("yellow");
+    expect(
+      screen.queryByRole("button", { name: "Pastel yellow theme option" }),
+    ).toBeNull();
+  });
 });

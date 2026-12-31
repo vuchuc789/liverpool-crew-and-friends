@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   formatDuration,
+  formatEventLabel,
   formatLocationLabel,
   groupMediaByDate,
   type GalleryMedia,
@@ -91,12 +93,15 @@ function CalendarIcon() {
 function MemoryCard({
   memory,
   onOpen,
+  eager = false,
 }: {
   memory: GalleryMedia;
   onOpen: () => void;
+  eager?: boolean;
 }) {
   const caption = memory.caption ?? "Memory";
   const durationText = formatDuration(memory.durationSeconds);
+  const meta = [memory.event, memory.location].filter(Boolean).join(" · ");
 
   return (
     <button
@@ -113,6 +118,7 @@ function MemoryCard({
               src={memory.posterUrl}
               alt={caption}
               fill
+              loading={eager ? "eager" : undefined}
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
               className="object-cover transition duration-700 group-hover:scale-[1.03]"
             />
@@ -138,6 +144,7 @@ function MemoryCard({
           src={memory.url}
           alt={caption}
           fill
+          loading={eager ? "eager" : undefined}
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           className="object-cover transition duration-700 group-hover:scale-[1.03]"
         />
@@ -145,8 +152,8 @@ function MemoryCard({
 
       <span className="pointer-events-none absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/85 via-black/10 to-transparent p-4 opacity-0 transition duration-300 group-hover:opacity-100 group-focus-visible:opacity-100">
         <span className="text-sm font-medium text-white">{caption}</span>
-        {memory.location ? (
-          <span className="mt-1 text-xs text-white/65">{memory.location}</span>
+        {meta ? (
+          <span className="mt-1 text-xs text-white/65">{meta}</span>
         ) : null}
       </span>
     </button>
@@ -195,13 +202,16 @@ function Lightbox({
   if (!memory) return null;
 
   const caption = memory.caption ?? "Memory";
+  const meta = [memory.event, memory.location, formatDate(memory.takenAt)]
+    .filter(Boolean)
+    .join(" · ");
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={caption}
-      className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex flex-col bg-black/95 backdrop-blur-sm"
       onClick={onClose}
     >
       <div className="flex items-center justify-between px-4 py-4 sm:px-6">
@@ -269,13 +279,10 @@ function Lightbox({
         onClick={(event) => event.stopPropagation()}
       >
         <p className="text-lg font-medium text-white">{caption}</p>
-        <p className="mt-1 text-sm text-white/55">
-          {memory.location
-            ? `${memory.location} · ${formatDate(memory.takenAt)}`
-            : formatDate(memory.takenAt)}
-        </p>
+        <p className="mt-1 text-sm text-white/55">{meta}</p>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -296,6 +303,7 @@ export function Gallery({ items }: { items: GalleryMedia[] }) {
   }
 
   const activeLocationLabel = formatLocationLabel(activeGroup.locations);
+  const activeEventLabel = formatEventLabel(activeGroup.events);
 
   return (
     <>
@@ -308,7 +316,9 @@ export function Gallery({ items }: { items: GalleryMedia[] }) {
             />
             {groups.map((group) => {
               const active = group.date === activeGroup.date;
+              const eventLabel = formatEventLabel(group.events);
               const locationLabel = formatLocationLabel(group.locations);
+              const label = eventLabel || locationLabel;
               return (
                 <button
                   key={group.date}
@@ -344,8 +354,8 @@ export function Gallery({ items }: { items: GalleryMedia[] }) {
                         active ? "text-accent" : "text-muted/80"
                       }`}
                     >
-                      {locationLabel
-                        ? `${locationLabel} · ${group.items.length}`
+                      {label
+                        ? `${label} · ${group.items.length}`
                         : group.items.length}
                     </span>
                   </span>
@@ -363,10 +373,13 @@ export function Gallery({ items }: { items: GalleryMedia[] }) {
               <CalendarIcon />
               {formatDate(activeGroup.date)}
             </p>
-            {activeLocationLabel ? (
+            {activeEventLabel || activeLocationLabel ? (
               <h2 className="mt-1 font-display text-4xl leading-none text-ink">
-                {activeLocationLabel}
+                {activeEventLabel || activeLocationLabel}
               </h2>
+            ) : null}
+            {activeEventLabel && activeLocationLabel ? (
+              <p className="mt-1 text-sm text-muted">{activeLocationLabel}</p>
             ) : null}
           </div>
           <p className="text-sm text-muted">
@@ -381,6 +394,7 @@ export function Gallery({ items }: { items: GalleryMedia[] }) {
               key={memory.id}
               memory={memory}
               onOpen={() => setOpenIndex(index)}
+              eager={index === 0}
             />
           ))}
         </div>

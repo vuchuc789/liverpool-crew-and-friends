@@ -11,6 +11,7 @@ export type GalleryMedia = {
   height: number | null;
   caption: string | null;
   location: string | null;
+  event: string | null;
   takenAt: string;
   durationSeconds: number | null;
   size: number;
@@ -20,6 +21,7 @@ export type GalleryMedia = {
 export type DateGroup = {
   date: string;
   locations: string[];
+  events: string[];
   items: GalleryMedia[];
 };
 
@@ -32,6 +34,7 @@ export type CreateMediaInput = {
   height?: number | null;
   caption?: string | null;
   location?: string | null;
+  event?: string | null;
   takenAt: string;
   posterUrl?: string | null;
   posterPathname?: string | null;
@@ -71,11 +74,11 @@ export function formatDuration(seconds: number | null): string | null {
   return `${minutes}:${String(remainder).padStart(2, "0")}`;
 }
 
-function cleanLocations(locations: string[]): string[] {
+function cleanLabels(labels: string[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
-  for (const location of locations) {
-    const trimmed = location.trim();
+  for (const label of labels) {
+    const trimmed = label.trim();
     if (!trimmed || seen.has(trimmed)) continue;
     seen.add(trimmed);
     result.push(trimmed);
@@ -84,7 +87,11 @@ function cleanLocations(locations: string[]): string[] {
 }
 
 export function formatLocationLabel(locations: string[]): string {
-  return cleanLocations(locations).join(" · ");
+  return cleanLabels(locations).join(" · ");
+}
+
+export function formatEventLabel(events: string[]): string {
+  return cleanLabels(events).join(" · ");
 }
 
 export function groupMediaByDate(items: GalleryMedia[]): DateGroup[] {
@@ -111,10 +118,11 @@ export function groupMediaByDate(items: GalleryMedia[]): DateGroup[] {
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([date, groupItems]) => {
       const sortedItems = [...groupItems].sort(compareCreatedAtDesc);
-      const locations = cleanLocations(
+      const locations = cleanLabels(
         sortedItems.map((item) => item.location ?? ""),
       );
-      return { date, locations, items: sortedItems };
+      const events = cleanLabels(sortedItems.map((item) => item.event ?? ""));
+      return { date, locations, events, items: sortedItems };
     });
 }
 
@@ -129,6 +137,7 @@ export const createMediaSchema = z.object({
   height: z.number().int().positive().nullable().optional(),
   caption: z.string().max(500).nullable().optional(),
   location: z.string().max(120).nullable().optional(),
+  event: z.string().max(120).nullable().optional(),
   takenAt: z.string().refine(isValidIsoDate, {
     message: "takenAt must be a valid YYYY-MM-DD date",
   }),
