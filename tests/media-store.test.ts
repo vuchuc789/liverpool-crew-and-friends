@@ -19,6 +19,7 @@ const baseRow = {
   durationSeconds: null,
   takenAt: "2026-08-14",
   createdAt: new Date("2026-08-15T10:00:00.000Z"),
+  ownerId: null,
 };
 
 describe("media store", () => {
@@ -33,6 +34,7 @@ describe("media store", () => {
       "height",
       "id",
       "location",
+      "ownerId",
       "pathname",
       "posterPathname",
       "posterUrl",

@@ -15,7 +15,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.32",
     "@vercel/blob": "^3.0.1",
+    "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.3",
     "pg": "^8.23.1",
