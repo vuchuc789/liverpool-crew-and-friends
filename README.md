@@ -27,7 +27,7 @@ Pages:
 
 - `/login` — signed-out login screen with Google (and optional Facebook) buttons.
 - `/pending` — waiting screen for `guest` accounts, with a sign-out button.
-- `/profile` — set a nickname shown in the header instead of the Google name (any signed-in user).
+- `/profile` — set a nickname shown in the header instead of the Google name (member/admin only).
 - `/` — the gallery (member/admin only).
 - `/manage` — upload and manage memories (member/admin, linked from the gallery hero). Members see only their own uploads; admins see all uploads.
 - `/admin` — hidden admin-only role management screen; not linked in navigation, accessible only by typing `/admin` directly. The protected `ADMIN_EMAIL` account is locked and cannot be changed.

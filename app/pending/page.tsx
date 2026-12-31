@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { SignOutButton } from "@/app/sign-out-button";
@@ -31,12 +30,6 @@ export default async function PendingPage() {
             Waiting for access
           </h1>
           <p className="mt-4 break-all text-sm text-muted">{user.email}</p>
-          <Link
-            href="/profile"
-            className="mt-2 inline-block text-sm text-accent underline underline-offset-2 transition hover:opacity-80"
-          >
-            Set a nickname
-          </Link>
           <p className="mt-3 text-base leading-relaxed text-muted">
             Your account is waiting for access. Contact the admin to be added as
             a member.

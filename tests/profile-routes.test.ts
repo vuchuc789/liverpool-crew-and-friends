@@ -49,12 +49,19 @@ describe("PATCH /api/profile", () => {
     expect(updateUserNicknameMock).not.toHaveBeenCalled();
   });
 
-  it("allows any signed-in role including guests to set a nickname", async () => {
+  it("rejects guests", async () => {
     getRequestUserMock.mockResolvedValue(user("guest"));
+    const response = await PATCH(request({ nickname: "Nick" }));
+    expect(response.status).toBe(403);
+    expect(updateUserNicknameMock).not.toHaveBeenCalled();
+  });
+
+  it("allows members to set a nickname", async () => {
+    getRequestUserMock.mockResolvedValue(user("member"));
     const response = await PATCH(request({ nickname: "  Nick  " }));
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ nickname: "Nick" });
-    expect(updateUserNicknameMock).toHaveBeenCalledWith("guest-1", "Nick");
+    expect(updateUserNicknameMock).toHaveBeenCalledWith("member-1", "Nick");
   });
 
   it("clears the nickname when blank", async () => {
