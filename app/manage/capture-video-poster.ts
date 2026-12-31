@@ -48,6 +48,23 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   });
 }
 
+export async function captureVideoPosterFromUrl(
+  url: string,
+): Promise<Blob | null> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    const file = new File([blob], "video", {
+      type: blob.type || "video/mp4",
+    });
+    const metadata = await captureVideoMetadata(file);
+    return metadata.posterBlob;
+  } catch {
+    return null;
+  }
+}
+
 export async function captureVideoMetadata(file: File): Promise<VideoMetadata> {
   let objectUrl: string | null = null;
   let video: HTMLVideoElement | null = null;
