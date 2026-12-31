@@ -11,7 +11,7 @@ or delete media.
 
 ## Requirements
 
-- Node.js >= 22 (required by `@vercel/blob@3.0.1`)
+- Node.js >= 26
 - pnpm 12.31.0
 
 ## Local setup
