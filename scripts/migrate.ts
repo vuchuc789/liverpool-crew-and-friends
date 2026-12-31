@@ -1,5 +1,8 @@
-import { migrate } from "drizzle-orm/neon-http/migrator";
-import { getDb } from "../db/index";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { closeDb, getDb } from "../db/index";
+import { loadEnvFiles } from "./load-env";
+
+loadEnvFiles();
 
 if (!process.env.DATABASE_URL) {
   console.error("DATABASE_URL is missing. Set it before running migrations.");
@@ -11,5 +14,7 @@ try {
   console.log("Migrations applied successfully.");
 } catch (error) {
   console.error("Failed to apply migrations:", error);
-  process.exit(1);
+  process.exitCode = 1;
+} finally {
+  await closeDb();
 }
