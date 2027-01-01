@@ -30,7 +30,8 @@ export function BillSplitterLobby(): JSX.Element {
   const router = useRouter();
   const [groups, setGroups] = useState<BillSplitSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
 
@@ -39,7 +40,7 @@ export function BillSplitterLobby(): JSX.Element {
 
     async function loadGroups() {
       setLoading(true);
-      setError(null);
+      setLoadError(null);
       try {
         const response = await fetch("/api/bill-splitter/groups");
         if (!response.ok) {
@@ -53,7 +54,7 @@ export function BillSplitterLobby(): JSX.Element {
         }
       } catch (caught) {
         if (!cancelled) {
-          setError(
+          setLoadError(
             caught instanceof Error
               ? caught.message
               : "Failed to load splits",
@@ -76,7 +77,7 @@ export function BillSplitterLobby(): JSX.Element {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    setError(null);
+    setCreateError(null);
     try {
       const response = await fetch("/api/bill-splitter/groups", {
         method: "POST",
@@ -95,7 +96,7 @@ export function BillSplitterLobby(): JSX.Element {
       }
       router.push(`/tools/bill-splitter/${groupId}`);
     } catch (caught) {
-      setError(
+      setCreateError(
         caught instanceof Error ? caught.message : "Failed to create split",
       );
       setBusy(false);
@@ -136,9 +137,15 @@ export function BillSplitterLobby(): JSX.Element {
         </div>
       </form>
 
-      {error ? (
+      {loadError ? (
         <p role="alert" className="text-sm text-accent">
-          {error}
+          {loadError}
+        </p>
+      ) : null}
+
+      {createError ? (
+        <p role="alert" className="text-sm text-accent">
+          {createError}
         </p>
       ) : null}
 
@@ -148,7 +155,7 @@ export function BillSplitterLobby(): JSX.Element {
         </p>
       ) : null}
 
-      {!loading && !error && groups.length === 0 ? (
+      {!loading && !loadError && groups.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line px-5 py-10 text-center text-sm text-muted">
           No splits yet.
         </p>

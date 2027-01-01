@@ -28,7 +28,7 @@ export default async function BillSplitterPage() {
           Tools
         </p>
         <h1 className="font-display text-5xl leading-none tracking-tight text-ink">
-          Tools
+          Bill splitter
         </h1>
         <p className="mt-3 text-lg leading-relaxed text-muted">
           Split shared costs evenly and settle up.

@@ -46,7 +46,7 @@ function makeSnapshot(
         note: "Tickets",
         createdById: "u1",
         createdAt: "2027-01-01T10:05:00.000Z",
-        updatedAt: "2027-01-01T10:05:00.000Z",
+        updatedAt: "2027-01-02T09:00:00.000Z",
       },
     ],
     balances: [
@@ -99,6 +99,8 @@ describe("BillSplitClient", () => {
     expect(within(additions).getByText("Tickets")).toBeTruthy();
     expect(within(additions).getByText("Paid by Ali")).toBeTruthy();
     expect(within(additions).getByText("For Ali, Cara")).toBeTruthy();
+    expect(within(additions).getAllByText("Added 2027-01-01")).toHaveLength(2);
+    expect(within(additions).getByText("Edited 2027-01-02")).toBeTruthy();
 
     const balances = screen.getByRole("region", { name: "Balances" });
     expect(within(balances).getByText("Ali is owed £12.50")).toBeTruthy();

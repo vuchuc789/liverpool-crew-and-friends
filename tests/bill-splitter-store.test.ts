@@ -40,14 +40,15 @@ type MockState = {
   inserts: Array<{ table: unknown; values: unknown }>;
   updates: Array<{ table: unknown; values: unknown }>;
   deletes: Array<{ table: unknown }>;
+  forCalls: unknown[][];
+  transactionCalls: number;
 };
 
-function makeSelectChain(getResult: () => unknown) {
+function makeSelectChain(getResult: () => unknown, state?: MockState) {
   const chain: Record<string, unknown> = {};
   for (const method of [
     "from",
     "where",
-    "for",
     "limit",
     "orderBy",
     "innerJoin",
@@ -56,6 +57,10 @@ function makeSelectChain(getResult: () => unknown) {
   ]) {
     chain[method] = () => chain;
   }
+  chain.for = (...args: unknown[]) => {
+    state?.forCalls.push(args);
+    return chain;
+  };
   chain.then = (
     onFulfilled?: (value: unknown) => unknown,
     onRejected?: (reason: unknown) => unknown,
@@ -130,13 +135,31 @@ function makeDb(
     inserts: [],
     updates: [],
     deletes: [],
+    forCalls: [],
+    transactionCalls: 0,
   };
-  const db = {
-    select: vi.fn(() => makeSelectChain(() => state.selectResults.shift() ?? [])),
+  type MockDb = {
+    select: ReturnType<typeof vi.fn>;
+    insert: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
+    transaction: ReturnType<typeof vi.fn>;
+  };
+  const db: MockDb = {
+    select: vi.fn(() =>
+      makeSelectChain(() => state.selectResults.shift() ?? [], state),
+    ),
     insert: vi.fn((table: unknown) => makeInsertChain(table, state)),
     update: vi.fn((table: unknown) => makeUpdateChain(table, state)),
     delete: vi.fn((table: unknown) => makeDeleteChain(table, state)),
+    transaction: vi.fn(),
   };
+  db.transaction.mockImplementation(
+    async (fn: (tx: MockDb) => Promise<unknown>) => {
+      state.transactionCalls += 1;
+      return fn(db);
+    },
+  );
   dbMocks.getDb.mockReturnValue(db);
   return { db, state };
 }
@@ -423,6 +446,42 @@ describe("bill splitter store", () => {
       splitId: GROUP_ID,
       userId: "u1",
     });
+  });
+
+  it("runs multi-row mutations in transactions and locks the parent split row", async () => {
+    const group = groupRow({ ownerId: "owner" });
+    const created = groupRow({ id: GROUP_ID, name: "Trip", ownerId: "u1" });
+    let setup = makeDb([], { insertResults: [[created]] });
+    await createGroup(member("u1"), "Trip");
+    expect(setup.state.transactionCalls).toBe(1);
+
+    const participants = [
+      participantDisplay("adder", "Adder"),
+      participantDisplay("owner", "Owner"),
+      participantDisplay("payer", "Payer"),
+    ];
+    const baseEntry = entryRow({
+      paidById: "payer",
+      createdById: "adder",
+    });
+    setup = makeDb([
+      ...accessSelects(group, ["owner", "adder", "payer"]),
+      [baseEntry],
+      ...snapshotSelects(group, participants, [], []),
+    ]);
+    await updateEntry(member("adder"), GROUP_ID, ENTRY_ID, {
+      paidById: "owner",
+      involvedUserIds: ["owner"],
+      amountPence: 1200,
+      note: "Updated",
+    });
+    expect(setup.state.transactionCalls).toBe(1);
+    expect(setup.state.forCalls).toContainEqual(["update"]);
+
+    setup = makeDb(accessSelects(group, ["owner", "adder", "payer"]));
+    await deleteGroup(member("owner"), GROUP_ID);
+    expect(setup.state.transactionCalls).toBe(1);
+    expect(setup.state.forCalls).toContainEqual(["update"]);
   });
 
   it("forbids non-owner members from renaming/deleting and allows owners/admins", async () => {

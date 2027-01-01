@@ -29,7 +29,6 @@ export default async function ToolsPage() {
         <div className="mt-8">
           <Link
             href="/tools/bill-splitter"
-            aria-label="Bill splitter"
             className="flex flex-col gap-1 rounded-2xl border border-line bg-card p-4 transition hover:border-accent"
           >
             <span className="text-sm font-medium text-ink">Bill splitter</span>

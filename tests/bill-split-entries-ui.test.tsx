@@ -365,6 +365,40 @@ describe("BillSplitClient entry management", () => {
     expect(screen.getByText("Tickets")).toBeTruthy();
   });
 
+  it("shows entry delete failure inside the open dialog without losing the entry", async () => {
+    const user = userEvent.setup();
+    stubFetch((method, url) => {
+      if (
+        method === "DELETE" &&
+        url === "/api/bill-splitter/groups/split-1/entries/entry-1"
+      ) {
+        return jsonResponse({ error: "Addition could not be deleted" }, 409);
+      }
+      return jsonResponse({ error: "not found" }, 404);
+    });
+
+    render(<BillSplitClient initialSnapshot={makeSnapshot()} />);
+
+    await user.click(screen.getByRole("button", { name: "Delete Pizza" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Delete this addition?",
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete addition" }),
+    );
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+      "Addition could not be deleted",
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(
+      screen.getByRole("dialog", { name: "Delete this addition?" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Pizza")).toBeTruthy();
+    expect(screen.getByText("Tickets")).toBeTruthy();
+    expect(screen.getByText("£12.50")).toBeTruthy();
+  });
+
   it("shows server errors without losing current entries", async () => {
     const user = userEvent.setup();
     stubFetch((method, url) => {

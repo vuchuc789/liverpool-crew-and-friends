@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
 import {
   billSplitEntries,
@@ -34,7 +35,7 @@ import {
 } from "@/lib/bill-splitter/validation";
 import { effectiveRole } from "@/lib/roles";
 
-type DbClient = ReturnType<typeof getDb>;
+type DbClient = PgDatabase<PgQueryResultHKT, typeof import("@/db/schema")>;
 
 type GroupRow = {
   id: string;
@@ -150,14 +151,16 @@ async function requireVisibleGroup(
   db: DbClient,
   viewer: BillSplitPermissionUser,
   splitId: string,
+  options: { lock?: boolean } = {},
 ): Promise<{ group: GroupRow; participantIds: Set<string> }> {
   assertMemberViewer(viewer);
 
-  const [group] = await db
+  const query = db
     .select(groupColumns)
     .from(billSplits)
     .where(eq(billSplits.id, splitId))
     .limit(1);
+  const [group] = options.lock ? await query.for("update") : await query;
   if (!group) {
     throw notFound();
   }
@@ -423,26 +426,27 @@ export async function createGroup(
 ): Promise<BillSplitSummary> {
   assertMemberViewer(viewer);
   const trimmedName = parseGroupName(name);
-  const db = getDb();
 
-  const [group] = await db
-    .insert(billSplits)
-    .values({ name: trimmedName, ownerId: viewer.id })
-    .returning(groupColumns);
-  await db.insert(billSplitParticipants).values({
-    splitId: group.id,
-    userId: viewer.id,
+  return getDb().transaction(async (tx) => {
+    const [group] = await tx
+      .insert(billSplits)
+      .values({ name: trimmedName, ownerId: viewer.id })
+      .returning(groupColumns);
+    await tx.insert(billSplitParticipants).values({
+      splitId: group.id,
+      userId: viewer.id,
+    });
+
+    return {
+      id: group.id,
+      name: group.name,
+      ownerId: group.ownerId,
+      participantCount: 1,
+      entryCount: 0,
+      isParticipant: true,
+      isOwner: true,
+    };
   });
-
-  return {
-    id: group.id,
-    name: group.name,
-    ownerId: group.ownerId,
-    participantCount: 1,
-    entryCount: 0,
-    isParticipant: true,
-    isOwner: true,
-  };
 }
 
 export async function getSnapshotForUser(
@@ -467,17 +471,21 @@ export async function renameGroup(
     throw notFound();
   }
   assertMemberViewer(viewer);
-  const db = getDb();
-  const { group } = await requireVisibleGroup(db, viewer, splitId);
-  requireGroupManager(viewer, group);
-  const trimmedName = parseGroupName(name);
 
-  await db
-    .update(billSplits)
-    .set({ name: trimmedName, updatedAt: new Date() })
-    .where(eq(billSplits.id, splitId));
+  return getDb().transaction(async (tx) => {
+    const { group } = await requireVisibleGroup(tx, viewer, splitId, {
+      lock: true,
+    });
+    requireGroupManager(viewer, group);
+    const trimmedName = parseGroupName(name);
 
-  return requireSnapshot(db, viewer, splitId);
+    await tx
+      .update(billSplits)
+      .set({ name: trimmedName, updatedAt: new Date() })
+      .where(eq(billSplits.id, splitId));
+
+    return requireSnapshot(tx, viewer, splitId);
+  });
 }
 
 export async function deleteGroup(
@@ -488,11 +496,15 @@ export async function deleteGroup(
     throw notFound();
   }
   assertMemberViewer(viewer);
-  const db = getDb();
-  const { group } = await requireVisibleGroup(db, viewer, splitId);
-  requireGroupManager(viewer, group);
 
-  await db.delete(billSplits).where(eq(billSplits.id, splitId));
+  await getDb().transaction(async (tx) => {
+    const { group } = await requireVisibleGroup(tx, viewer, splitId, {
+      lock: true,
+    });
+    requireGroupManager(viewer, group);
+
+    await tx.delete(billSplits).where(eq(billSplits.id, splitId));
+  });
 }
 
 export async function addParticipant(
@@ -504,36 +516,39 @@ export async function addParticipant(
     throw notFound();
   }
   assertMemberViewer(viewer);
-  const db = getDb();
-  const { group, participantIds } = await requireVisibleGroup(
-    db,
-    viewer,
-    splitId,
-  );
-  requireGroupManager(viewer, group);
-  const targetId = parseUserId(userId);
 
-  const [target] = await db
-    .select({ id: user.id, email: user.email, role: user.role })
-    .from(user)
-    .where(eq(user.id, targetId))
-    .limit(1);
-  if (!target) {
-    throw badRequest("Participant must be an existing member or admin");
-  }
-  if (effectiveRole({ email: target.email, role: target.role }) === "guest") {
-    throw badRequest("Only members and admins can be added as participants");
-  }
-  if (participantIds.has(target.id)) {
-    throw conflict("User is already a participant");
-  }
+  return getDb().transaction(async (tx) => {
+    const { group, participantIds } = await requireVisibleGroup(
+      tx,
+      viewer,
+      splitId,
+      { lock: true },
+    );
+    requireGroupManager(viewer, group);
+    const targetId = parseUserId(userId);
 
-  await db.insert(billSplitParticipants).values({
-    splitId,
-    userId: target.id,
+    const [target] = await tx
+      .select({ id: user.id, email: user.email, role: user.role })
+      .from(user)
+      .where(eq(user.id, targetId))
+      .limit(1);
+    if (!target) {
+      throw badRequest("Participant must be an existing member or admin");
+    }
+    if (effectiveRole({ email: target.email, role: target.role }) === "guest") {
+      throw badRequest("Only members and admins can be added as participants");
+    }
+    if (participantIds.has(target.id)) {
+      throw conflict("User is already a participant");
+    }
+
+    await tx.insert(billSplitParticipants).values({
+      splitId,
+      userId: target.id,
+    });
+
+    return requireSnapshot(tx, viewer, splitId);
   });
-
-  return requireSnapshot(db, viewer, splitId);
 }
 
 export async function removeParticipant(
@@ -545,67 +560,74 @@ export async function removeParticipant(
     throw notFound();
   }
   assertMemberViewer(viewer);
-  const db = getDb();
-  const { group, participantIds } = await requireVisibleGroup(
-    db,
-    viewer,
-    splitId,
-  );
-  requireGroupManager(viewer, group);
-  const targetId = parseUserId(userId);
 
-  if (!participantIds.has(targetId)) {
-    throw notFound("Participant not found");
-  }
-  if (targetId === group.ownerId) {
-    throw badRequest("The group owner cannot be removed");
-  }
-
-  const [referencedEntry] = await db
-    .select({ id: billSplitEntries.id })
-    .from(billSplitEntries)
-    .where(
-      and(
-        eq(billSplitEntries.splitId, splitId),
-        or(
-          eq(billSplitEntries.paidById, targetId),
-          eq(billSplitEntries.createdById, targetId),
-        ),
-      ),
-    )
-    .limit(1);
-  if (referencedEntry) {
-    throw conflict("Participant is referenced by additions and cannot be removed");
-  }
-
-  const [involvedEntry] = await db
-    .select({ entryId: billSplitEntryParticipants.entryId })
-    .from(billSplitEntryParticipants)
-    .innerJoin(
-      billSplitEntries,
-      eq(billSplitEntries.id, billSplitEntryParticipants.entryId),
-    )
-    .where(
-      and(
-        eq(billSplitEntries.splitId, splitId),
-        eq(billSplitEntryParticipants.userId, targetId),
-      ),
-    )
-    .limit(1);
-  if (involvedEntry) {
-    throw conflict("Participant is referenced by additions and cannot be removed");
-  }
-
-  await db
-    .delete(billSplitParticipants)
-    .where(
-      and(
-        eq(billSplitParticipants.splitId, splitId),
-        eq(billSplitParticipants.userId, targetId),
-      ),
+  return getDb().transaction(async (tx) => {
+    const { group, participantIds } = await requireVisibleGroup(
+      tx,
+      viewer,
+      splitId,
+      { lock: true },
     );
+    requireGroupManager(viewer, group);
+    const targetId = parseUserId(userId);
 
-  return requireSnapshot(db, viewer, splitId);
+    if (!participantIds.has(targetId)) {
+      throw notFound("Participant not found");
+    }
+    if (targetId === group.ownerId) {
+      throw badRequest("The group owner cannot be removed");
+    }
+
+    const [referencedEntry] = await tx
+      .select({ id: billSplitEntries.id })
+      .from(billSplitEntries)
+      .where(
+        and(
+          eq(billSplitEntries.splitId, splitId),
+          or(
+            eq(billSplitEntries.paidById, targetId),
+            eq(billSplitEntries.createdById, targetId),
+          ),
+        ),
+      )
+      .limit(1);
+    if (referencedEntry) {
+      throw conflict(
+        "Participant is referenced by additions and cannot be removed",
+      );
+    }
+
+    const [involvedEntry] = await tx
+      .select({ entryId: billSplitEntryParticipants.entryId })
+      .from(billSplitEntryParticipants)
+      .innerJoin(
+        billSplitEntries,
+        eq(billSplitEntries.id, billSplitEntryParticipants.entryId),
+      )
+      .where(
+        and(
+          eq(billSplitEntries.splitId, splitId),
+          eq(billSplitEntryParticipants.userId, targetId),
+        ),
+      )
+      .limit(1);
+    if (involvedEntry) {
+      throw conflict(
+        "Participant is referenced by additions and cannot be removed",
+      );
+    }
+
+    await tx
+      .delete(billSplitParticipants)
+      .where(
+        and(
+          eq(billSplitParticipants.splitId, splitId),
+          eq(billSplitParticipants.userId, targetId),
+        ),
+      );
+
+    return requireSnapshot(tx, viewer, splitId);
+  });
 }
 
 export async function createEntry(
@@ -617,32 +639,36 @@ export async function createEntry(
     throw notFound();
   }
   assertMemberViewer(viewer);
-  const db = getDb();
-  const { participantIds } = await requireVisibleGroup(db, viewer, splitId);
-  if (!canAddEntry(viewer, participantIds)) {
-    throw forbidden("Only participants or admins can add entries");
-  }
-  const input = parseEntryInput(inputValue);
-  assertEntryParticipants(participantIds, input);
 
-  const [entry] = await db
-    .insert(billSplitEntries)
-    .values({
-      splitId,
-      paidById: input.paidById,
-      createdById: viewer.id,
-      amountPence: input.amountPence,
-      note: input.note,
-    })
-    .returning({ id: billSplitEntries.id });
-  await db.insert(billSplitEntryParticipants).values(
-    input.involvedUserIds.map((userId) => ({
-      entryId: entry.id,
-      userId,
-    })),
-  );
+  return getDb().transaction(async (tx) => {
+    const { participantIds } = await requireVisibleGroup(tx, viewer, splitId, {
+      lock: true,
+    });
+    if (!canAddEntry(viewer, participantIds)) {
+      throw forbidden("Only participants or admins can add entries");
+    }
+    const input = parseEntryInput(inputValue);
+    assertEntryParticipants(participantIds, input);
 
-  return requireSnapshot(db, viewer, splitId);
+    const [entry] = await tx
+      .insert(billSplitEntries)
+      .values({
+        splitId,
+        paidById: input.paidById,
+        createdById: viewer.id,
+        amountPence: input.amountPence,
+        note: input.note,
+      })
+      .returning({ id: billSplitEntries.id });
+    await tx.insert(billSplitEntryParticipants).values(
+      input.involvedUserIds.map((userId) => ({
+        entryId: entry.id,
+        userId,
+      })),
+    );
+
+    return requireSnapshot(tx, viewer, splitId);
+  });
 }
 
 export async function updateEntry(
@@ -655,63 +681,66 @@ export async function updateEntry(
     throw notFound();
   }
   assertMemberViewer(viewer);
-  const db = getDb();
-  const { group, participantIds } = await requireVisibleGroup(
-    db,
-    viewer,
-    splitId,
-  );
 
-  const [entry] = await db
-    .select({
-      id: billSplitEntries.id,
-      createdById: billSplitEntries.createdById,
-    })
-    .from(billSplitEntries)
-    .where(
-      and(
-        eq(billSplitEntries.id, entryId),
-        eq(billSplitEntries.splitId, splitId),
-      ),
-    )
-    .limit(1);
-  if (!entry) {
-    throw notFound("Entry not found");
-  }
-  if (!canModifyEntry(viewer, entry, group.ownerId)) {
-    throw forbidden(
-      "Only the group owner, entry creator, or an admin can modify this entry",
+  return getDb().transaction(async (tx) => {
+    const { group, participantIds } = await requireVisibleGroup(
+      tx,
+      viewer,
+      splitId,
+      { lock: true },
     );
-  }
 
-  const input = parseEntryInput(inputValue);
-  assertEntryParticipants(participantIds, input);
+    const [entry] = await tx
+      .select({
+        id: billSplitEntries.id,
+        createdById: billSplitEntries.createdById,
+      })
+      .from(billSplitEntries)
+      .where(
+        and(
+          eq(billSplitEntries.id, entryId),
+          eq(billSplitEntries.splitId, splitId),
+        ),
+      )
+      .limit(1);
+    if (!entry) {
+      throw notFound("Entry not found");
+    }
+    if (!canModifyEntry(viewer, entry, group.ownerId)) {
+      throw forbidden(
+        "Only the group owner, entry creator, or an admin can modify this entry",
+      );
+    }
 
-  await db
-    .update(billSplitEntries)
-    .set({
-      paidById: input.paidById,
-      amountPence: input.amountPence,
-      note: input.note,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(billSplitEntries.id, entryId),
-        eq(billSplitEntries.splitId, splitId),
-      ),
+    const input = parseEntryInput(inputValue);
+    assertEntryParticipants(participantIds, input);
+
+    await tx
+      .update(billSplitEntries)
+      .set({
+        paidById: input.paidById,
+        amountPence: input.amountPence,
+        note: input.note,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(billSplitEntries.id, entryId),
+          eq(billSplitEntries.splitId, splitId),
+        ),
+      );
+    await tx
+      .delete(billSplitEntryParticipants)
+      .where(eq(billSplitEntryParticipants.entryId, entryId));
+    await tx.insert(billSplitEntryParticipants).values(
+      input.involvedUserIds.map((userId) => ({
+        entryId,
+        userId,
+      })),
     );
-  await db
-    .delete(billSplitEntryParticipants)
-    .where(eq(billSplitEntryParticipants.entryId, entryId));
-  await db.insert(billSplitEntryParticipants).values(
-    input.involvedUserIds.map((userId) => ({
-      entryId,
-      userId,
-    })),
-  );
 
-  return requireSnapshot(db, viewer, splitId);
+    return requireSnapshot(tx, viewer, splitId);
+  });
 }
 
 export async function deleteEntry(
@@ -723,39 +752,43 @@ export async function deleteEntry(
     throw notFound();
   }
   assertMemberViewer(viewer);
-  const db = getDb();
-  const { group } = await requireVisibleGroup(db, viewer, splitId);
 
-  const [entry] = await db
-    .select({
-      id: billSplitEntries.id,
-      createdById: billSplitEntries.createdById,
-    })
-    .from(billSplitEntries)
-    .where(
-      and(
-        eq(billSplitEntries.id, entryId),
-        eq(billSplitEntries.splitId, splitId),
-      ),
-    )
-    .limit(1);
-  if (!entry) {
-    throw notFound("Entry not found");
-  }
-  if (!canModifyEntry(viewer, entry, group.ownerId)) {
-    throw forbidden(
-      "Only the group owner, entry creator, or an admin can delete this entry",
-    );
-  }
+  return getDb().transaction(async (tx) => {
+    const { group } = await requireVisibleGroup(tx, viewer, splitId, {
+      lock: true,
+    });
 
-  await db
-    .delete(billSplitEntries)
-    .where(
-      and(
-        eq(billSplitEntries.id, entryId),
-        eq(billSplitEntries.splitId, splitId),
-      ),
-    );
+    const [entry] = await tx
+      .select({
+        id: billSplitEntries.id,
+        createdById: billSplitEntries.createdById,
+      })
+      .from(billSplitEntries)
+      .where(
+        and(
+          eq(billSplitEntries.id, entryId),
+          eq(billSplitEntries.splitId, splitId),
+        ),
+      )
+      .limit(1);
+    if (!entry) {
+      throw notFound("Entry not found");
+    }
+    if (!canModifyEntry(viewer, entry, group.ownerId)) {
+      throw forbidden(
+        "Only the group owner, entry creator, or an admin can delete this entry",
+      );
+    }
 
-  return requireSnapshot(db, viewer, splitId);
+    await tx
+      .delete(billSplitEntries)
+      .where(
+        and(
+          eq(billSplitEntries.id, entryId),
+          eq(billSplitEntries.splitId, splitId),
+        ),
+      );
+
+    return requireSnapshot(tx, viewer, splitId);
+  });
 }

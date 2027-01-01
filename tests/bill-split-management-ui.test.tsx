@@ -223,8 +223,8 @@ describe("BillSplitClient group and participant management", () => {
           "/api/bill-splitter/groups/split-1",
         ),
       ).toBeTruthy();
+      expect(pushMock).toHaveBeenCalledWith("/tools/bill-splitter");
     });
-    expect(pushMock).toHaveBeenCalledWith("/tools/bill-splitter");
   });
 
   it("adds an available member and removes an unreferenced participant", async () => {
@@ -313,6 +313,74 @@ describe("BillSplitClient group and participant management", () => {
     const peopleList = within(people).getByRole("list");
     expect(within(peopleList).queryByText("Bob")).toBeNull();
     expect(within(peopleList).getByText("Dana")).toBeTruthy();
+  });
+
+  it("prunes removed participants from the open add form before submitting", async () => {
+    const user = userEvent.setup();
+    const withoutBob = makeSnapshot({
+      group: {
+        ...makeSnapshot().group,
+        participants: [{ id: "u1", name: "Alice", nickname: "Ali" }],
+      },
+    });
+    const fetchMock = stubFetch((method, url) => {
+      if (method === "GET" && url === "/api/bill-splitter/members") {
+        return jsonResponse({ members });
+      }
+      if (
+        method === "DELETE" &&
+        url === "/api/bill-splitter/groups/split-1/participants/u2"
+      ) {
+        return jsonResponse({ snapshot: withoutBob });
+      }
+      if (
+        method === "POST" &&
+        url === "/api/bill-splitter/groups/split-1/entries"
+      ) {
+        return jsonResponse({ snapshot: withoutBob }, 201);
+      }
+      return jsonResponse({ error: "not found" }, 404);
+    });
+
+    render(<BillSplitClient initialSnapshot={makeSnapshot()} />);
+
+    await user.click(screen.getByRole("button", { name: "Remove Bob" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Remove Bob" })).toBeNull();
+    });
+
+    const involved = screen.getByRole("group", { name: "Involved" });
+    expect(within(involved).queryByRole("checkbox", { name: "Bob" })).toBeNull();
+    expect(
+      (within(involved).getByRole("checkbox", { name: "Ali" }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+
+    await user.type(screen.getByLabelText("Amount (£)"), "5");
+    await user.type(screen.getByLabelText("Note"), "Snacks");
+    await user.click(screen.getByRole("button", { name: "Add addition" }));
+
+    await waitFor(() => {
+      expect(
+        writeCall(
+          fetchMock,
+          "POST",
+          "/api/bill-splitter/groups/split-1/entries",
+        ),
+      ).toBeTruthy();
+    });
+    const postCall = writeCall(
+      fetchMock,
+      "POST",
+      "/api/bill-splitter/groups/split-1/entries",
+    );
+    expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({
+      paidById: "u1",
+      involvedUserIds: ["u1"],
+      amountPence: 500,
+      note: "Snacks",
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows delete failure feedback inside the confirmation dialog", async () => {

@@ -170,6 +170,7 @@ describe("BillSplitterLobby", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Split name already exists");
+    expect(screen.getByText("No splits yet.")).toBeTruthy();
     expect(pushMock).not.toHaveBeenCalled();
 
     unmount();

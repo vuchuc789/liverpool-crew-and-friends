@@ -178,6 +178,17 @@ export function BillSplitClient({
     }
   }
 
+  function openDeleteDialog(entry: BillSplitEntry): void {
+    setEntryError(null);
+    setPendingDelete(entry);
+  }
+
+  function closeDeleteDialog(): void {
+    if (deletingId) return;
+    setPendingDelete(null);
+    setEntryError(null);
+  }
+
   async function handleConfirmDelete(): Promise<void> {
     const entry = pendingDelete;
     if (!entry || deletingId) return;
@@ -511,7 +522,7 @@ export function BillSplitClient({
         <h2 className="font-display text-2xl leading-none text-ink">
           Additions
         </h2>
-        {entryError ? (
+        {entryError && !pendingDelete ? (
           <p role="alert" className="mt-4 text-sm text-accent">
             {entryError}
           </p>
@@ -581,6 +592,14 @@ export function BillSplitClient({
                   <p className="mt-1 text-xs text-muted">
                     {`For ${entry.involvedUserIds.map(nameFor).join(", ")}`}
                   </p>
+                  <p className="mt-1 text-xs text-muted">
+                    {`Added ${entry.createdAt.slice(0, 10)}`}
+                  </p>
+                  {entry.updatedAt !== entry.createdAt ? (
+                    <p className="mt-1 text-xs text-muted">
+                      {`Edited ${entry.updatedAt.slice(0, 10)}`}
+                    </p>
+                  ) : null}
                   {canModify ? (
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button
@@ -598,7 +617,7 @@ export function BillSplitClient({
                       <button
                         type="button"
                         aria-label={`Delete ${entry.note}`}
-                        onClick={() => setPendingDelete(entry)}
+                        onClick={() => openDeleteDialog(entry)}
                         disabled={deletingId === entry.id}
                         className="rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:border-accent hover:text-accent disabled:opacity-60"
                       >
@@ -717,9 +736,7 @@ export function BillSplitClient({
       {pendingDelete ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-          onClick={() => {
-            if (!deletingId) setPendingDelete(null);
-          }}
+          onClick={closeDeleteDialog}
         >
           <div
             role="dialog"
@@ -738,10 +755,15 @@ export function BillSplitClient({
               “{pendingDelete.note}” will be removed from this split. This
               cannot be undone.
             </p>
+            {entryError ? (
+              <p role="alert" className="mt-3 text-sm text-accent">
+                {entryError}
+              </p>
+            ) : null}
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setPendingDelete(null)}
+                onClick={closeDeleteDialog}
                 disabled={deletingId === pendingDelete.id}
                 className="rounded-full border border-line px-4 py-2 text-sm font-medium text-muted transition hover:border-ink/40 hover:text-ink disabled:opacity-60"
               >

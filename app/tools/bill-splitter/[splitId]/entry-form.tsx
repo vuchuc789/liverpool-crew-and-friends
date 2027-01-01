@@ -54,6 +54,16 @@ export function EntryForm({
   const [amountError, setAmountError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const currentParticipantIds = new Set(
+    participants.map((participant) => participant.id),
+  );
+  const effectivePaidById = currentParticipantIds.has(paidById)
+    ? paidById
+    : (participants[0]?.id ?? "");
+  const effectiveInvolvedUserIds = involvedUserIds.filter((userId) =>
+    currentParticipantIds.has(userId),
+  );
+
   function toggleInvolved(userId: string) {
     setInvolvedUserIds((current) =>
       current.includes(userId)
@@ -79,8 +89,8 @@ export function EntryForm({
     setSubmitting(true);
     try {
       await onSubmit({
-        paidById,
-        involvedUserIds,
+        paidById: effectivePaidById,
+        involvedUserIds: effectiveInvolvedUserIds,
         amountPence,
         note,
       });
@@ -106,7 +116,7 @@ export function EntryForm({
           </label>
           <select
             id={payerId}
-            value={paidById}
+            value={effectivePaidById}
             disabled={submitting}
             onChange={(event) => setPaidById(event.target.value)}
             className="w-full rounded-xl border border-line bg-card px-4 py-2.5 text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-60"
@@ -167,7 +177,7 @@ export function EntryForm({
             >
               <input
                 type="checkbox"
-                checked={involvedUserIds.includes(participant.id)}
+                checked={effectiveInvolvedUserIds.includes(participant.id)}
                 disabled={submitting}
                 onChange={() => toggleInvolved(participant.id)}
                 className="size-4 accent-accent"

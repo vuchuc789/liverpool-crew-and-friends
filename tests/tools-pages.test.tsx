@@ -89,7 +89,9 @@ describe("tools page guard", () => {
     );
     expect(
       screen
-        .getByRole("link", { name: "Bill splitter" })
+        .getByRole("link", {
+          name: /Bill splitter.*Split shared costs evenly and settle up\./,
+        })
         .getAttribute("href"),
     ).toBe("/tools/bill-splitter");
   });
@@ -118,6 +120,9 @@ describe("bill splitter page guard", () => {
     expect(screen.getByTestId("app-header").textContent).toContain(
       "member@example.com",
     );
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Bill splitter" }),
+    ).toBeTruthy();
     expect(screen.getByTestId("bill-splitter-lobby")).toBeTruthy();
   });
 
