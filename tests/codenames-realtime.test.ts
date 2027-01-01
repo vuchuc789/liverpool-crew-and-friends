@@ -298,8 +298,15 @@ describe("presence", () => {
 });
 
 describe("pub/sub", () => {
+  let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
     process.env.REDIS_URL = "redis://localhost:6379";
+    consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    consoleErrorSpy.mockRestore();
   });
 
   it("publishes room events as JSON on the room channel", async () => {
