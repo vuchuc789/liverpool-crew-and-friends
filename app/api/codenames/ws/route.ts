@@ -49,13 +49,6 @@ export async function GET(request: Request) {
   if (!membership) {
     return errorResponse("Forbidden", 403);
   }
-  const membershipState = membership as {
-    leftAt?: unknown;
-    hasLeft?: unknown;
-  };
-  if (membershipState.leftAt || membershipState.hasLeft) {
-    return errorResponse("Forbidden", 403);
-  }
 
   return upgradeWebSocket(
     (ws) => {

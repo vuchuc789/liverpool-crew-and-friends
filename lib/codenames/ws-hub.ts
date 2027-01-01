@@ -40,6 +40,12 @@ const entriesBySocket = new Map<WebSocketLike, SocketEntry>();
 const roomUnsubscribers = new Map<string, () => void>();
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
+type SocketLifecycle = {
+  closed: boolean;
+};
+
+const socketLifecycles = new WeakMap<WebSocketLike, SocketLifecycle>();
+
 function sendFrame(ws: WebSocketLike, frame: unknown): void {
   if (ws.readyState !== OPEN_STATE) {
     return;
@@ -171,9 +177,14 @@ export async function broadcastRoom(
     return;
   }
 
+  const liveEntries = entries.filter(
+    (entry) =>
+      socketsByRoom.get(roomId)?.has(entry) &&
+      !socketLifecycles.get(entry.ws)?.closed,
+  );
   const detached: Array<{ entry: SocketEntry; code: string; reason: string }> =
     [];
-  for (const entry of entries) {
+  for (const entry of liveEntries) {
     try {
       const snapshot = buildRoomSnapshot(state, {
         userId: entry.user.id,
@@ -208,11 +219,47 @@ export async function broadcastRoom(
   }
 }
 
+function ensureSocketListeners(ws: WebSocketLike): SocketLifecycle {
+  const existing = socketLifecycles.get(ws);
+  if (existing) {
+    return existing;
+  }
+  const lifecycle: SocketLifecycle = { closed: false };
+  socketLifecycles.set(ws, lifecycle);
+
+  ws.on("message", (...args: unknown[]) => {
+    if (lifecycle.closed) {
+      return;
+    }
+    void handleSocketMessage(ws, args[0]).catch((error: unknown) => {
+      console.error("Codenames socket message error", error);
+    });
+  });
+  const handleDisconnect = () => {
+    lifecycle.closed = true;
+    void detachSocket(ws).catch((error: unknown) => {
+      console.error("Codenames socket detach error", error);
+    });
+  };
+  ws.on("close", handleDisconnect);
+  ws.on("error", handleDisconnect);
+
+  return lifecycle;
+}
+
 export async function attachSocket(
   ws: WebSocketLike,
   user: SessionUser,
   roomId: string,
 ): Promise<void> {
+  const lifecycle = ensureSocketListeners(ws);
+  const isClosed = () =>
+    lifecycle.closed || ws.readyState !== OPEN_STATE;
+
+  if (isClosed()) {
+    return;
+  }
+
   if (user.role === "guest") {
     sendError(ws, "FORBIDDEN", "Forbidden");
     ws.close(1008, "Forbidden");
@@ -221,15 +268,24 @@ export async function attachSocket(
 
   if (entriesBySocket.has(ws)) {
     await detachSocket(ws);
+    if (isClosed()) {
+      return;
+    }
   }
 
   let state: FullRoomState | null;
   try {
     state = await loadRoomState(roomId);
   } catch (error) {
+    if (isClosed()) {
+      return;
+    }
     console.error("Codenames room load error", error);
     sendError(ws, "BAD_REQUEST", "Realtime service unavailable");
     closeSocket(ws, 1011, "Unavailable");
+    return;
+  }
+  if (isClosed()) {
     return;
   }
   if (!state) {
@@ -250,9 +306,20 @@ export async function attachSocket(
   try {
     await registerConnection(roomId, user.id, connectionId);
   } catch (error) {
+    if (isClosed()) {
+      return;
+    }
     console.error("Codenames presence register error", error);
     sendError(ws, "BAD_REQUEST", "Realtime service unavailable");
     ws.close(1011, "Unavailable");
+    return;
+  }
+  if (isClosed()) {
+    try {
+      await unregisterConnection(roomId, connectionId);
+    } catch (error) {
+      console.error("Codenames presence unregister error", error);
+    }
     return;
   }
 
@@ -283,22 +350,6 @@ export async function attachSocket(
     }
   }
   ensureHeartbeat();
-
-  ws.on("message", (...args: unknown[]) => {
-    void handleSocketMessage(ws, args[0]).catch((error: unknown) => {
-      console.error("Codenames socket message error", error);
-    });
-  });
-  ws.on("close", () => {
-    void detachSocket(ws).catch((error: unknown) => {
-      console.error("Codenames socket detach error", error);
-    });
-  });
-  ws.on("error", () => {
-    void detachSocket(ws).catch((error: unknown) => {
-      console.error("Codenames socket error", error);
-    });
-  });
 
   await broadcastRoom(roomId);
 }

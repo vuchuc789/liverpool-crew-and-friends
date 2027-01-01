@@ -79,6 +79,11 @@ class FakeSocket {
   }
 }
 
+function simulateCloseDuringAttach(ws: FakeSocket) {
+  ws.readyState = 3;
+  ws.emit("close");
+}
+
 function user(role: SessionUser["role"], id: string): SessionUser {
   return {
     id,
@@ -287,6 +292,68 @@ describe("attachSocket", () => {
       message: "Room not found",
     });
     expect(ws.closed).toBe(true);
+  });
+
+  it("aborts without leaking hub or presence state when closed while loading the room", async () => {
+    let resolveLoad: (state: FullRoomState | null) => void = () => {};
+    mocks.loadRoomState.mockImplementation(
+      () =>
+        new Promise<FullRoomState | null>((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+    const ws = new FakeSocket();
+
+    const attachPromise = hub.attachSocket(
+      ws as never,
+      user("member", "spy"),
+      "room-1",
+    );
+
+    // The close listener must be registered before the first await settles.
+    expect(ws.listeners.get("close")).toHaveLength(1);
+    expect(ws.listeners.get("error")).toHaveLength(1);
+    simulateCloseDuringAttach(ws);
+    resolveLoad(makeState());
+    await attachPromise;
+
+    expect(mocks.registerConnection).not.toHaveBeenCalled();
+    expect(mocks.subscribeToRoom).not.toHaveBeenCalled();
+    expect(ws.sent).toHaveLength(0);
+    expect(roomListeners.size).toBe(0);
+  });
+
+  it("unregisters presence and never broadcasts when closed while registering presence", async () => {
+    let resolveRegister: () => void = () => {};
+    mocks.registerConnection.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRegister = resolve;
+        }),
+    );
+    const ws = new FakeSocket();
+
+    const attachPromise = hub.attachSocket(
+      ws as never,
+      user("member", "spy"),
+      "room-1",
+    );
+    await vi.waitFor(() => {
+      expect(mocks.registerConnection).toHaveBeenCalledTimes(1);
+    });
+    const connectionId = mocks.registerConnection.mock.calls[0][2] as string;
+
+    simulateCloseDuringAttach(ws);
+    resolveRegister();
+    await attachPromise;
+
+    expect(mocks.unregisterConnection).toHaveBeenCalledWith(
+      "room-1",
+      connectionId,
+    );
+    expect(mocks.subscribeToRoom).not.toHaveBeenCalled();
+    expect(ws.sent).toHaveLength(0);
+    expect(roomListeners.size).toBe(0);
   });
 });
 

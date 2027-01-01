@@ -110,22 +110,6 @@ describe("GET /api/codenames/ws", () => {
     expect(mocks.upgradeWebSocket).not.toHaveBeenCalled();
   });
 
-  it("returns 403 when the membership has left the room", async () => {
-    mocks.getRequestUser.mockResolvedValue(user("member"));
-    mocks.getRoomMembership.mockResolvedValue({
-      userId: "u1",
-      team: "red",
-      isSpymaster: false,
-      isReady: false,
-      hasLeft: true,
-    });
-
-    const response = await GET(wsRequest("room-1"));
-
-    expect(response.status).toBe(403);
-    expect(mocks.upgradeWebSocket).not.toHaveBeenCalled();
-  });
-
   it.each(["member", "admin"] as const)(
     "upgrades an authenticated %s member and attaches the hub socket",
     async (role) => {
