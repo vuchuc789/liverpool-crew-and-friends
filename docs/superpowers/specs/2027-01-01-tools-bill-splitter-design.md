@@ -132,20 +132,20 @@ Add `db/bill-splitter-schema.ts` and re-export from `db/schema.ts`:
 - `bill_splits`
   - `id`: uuid, default random, primary key
   - `name`: text, not null
-  - `ownerId`: text, not null, references `users.id` (cascade delete)
+  - `ownerId`: text, not null, references `users.id` (`ON DELETE RESTRICT`)
   - `createdAt`, `updatedAt`: timestamptz, default now, not null
   - index on `ownerId`
 - `bill_split_participants`
   - `splitId`: uuid, not null, references `bill_splits.id` (cascade delete)
-  - `userId`: text, not null, references `users.id` (cascade delete)
+  - `userId`: text, not null, references `users.id` (`ON DELETE RESTRICT`)
   - `joinedAt`: timestamptz, default now, not null
   - primary key `(splitId, userId)`
   - index on `userId`
 - `bill_split_entries`
   - `id`: uuid, default random, primary key
   - `splitId`: uuid, not null, references `bill_splits.id` (cascade delete)
-  - `paidById`: text, not null, references `users.id` (cascade delete)
-  - `createdById`: text, not null, references `users.id` (cascade delete);
+  - `paidById`: text, not null, references `users.id` (`ON DELETE RESTRICT`)
+  - `createdById`: text, not null, references `users.id` (`ON DELETE RESTRICT`);
     the user who added the entry (the "adder"), preserved when owner/admin edits
   - `amountPence`: integer, not null, positive
   - `note`: text, not null
@@ -154,7 +154,7 @@ Add `db/bill-splitter-schema.ts` and re-export from `db/schema.ts`:
 - `bill_split_entry_participants`
   - `entryId`: uuid, not null, references `bill_split_entries.id` (cascade
     delete)
-  - `userId`: text, not null, references `users.id` (cascade delete)
+  - `userId`: text, not null, references `users.id` (`ON DELETE RESTRICT`)
   - primary key `(entryId, userId)`
   - index on `userId`
 
@@ -162,6 +162,19 @@ All membership/amount/note rules are validated in the application layer; the
 schema keeps integer pence and foreign-key integrity. Entry writes and
 participant changes are validated against current rows immediately before
 mutation.
+
+There is no user account deletion flow in the site today. User references use
+`ON DELETE RESTRICT` so that if account deletion is ever added, deleting a user
+who owns or appears in splitter history fails loudly instead of silently
+deleting groups/entries and changing other participants' balances. Deleting
+groups/entries cascades through their own child rows as usual.
+
+If an existing participant is later demoted to `guest`, their participant row
+and historical entries remain intact and still count toward balances; they lose
+access because of the global Tools guard, and cannot be removed while
+referenced by an entry. Promoting them back to `member` restores access. If a
+group owner is demoted, admins can still manage the group; ownership transfer
+is not part of this feature.
 
 ### Domain modules
 
@@ -307,6 +320,10 @@ Lobby (`app/tools/bill-splitter/bill-splitter-lobby.tsx`, client):
 Detail (`app/tools/bill-splitter/[splitId]/bill-split-client.tsx`, client):
 
 - Header/back link to `/tools/bill-splitter`, group name, owner label.
+- **Group management** (owner/admin only): inline rename control submits
+  `PATCH` and updates the snapshot; delete control opens a confirmation dialog
+  and on success navigates back to `/tools/bill-splitter`. Non-owner/non-admin
+  viewers see no group management controls.
 - **Participants**: list display names (`nickname ?? name`) with owner/admin
   add-participant picker (members not already in the group) and remove controls
   (not for owner; explanation/error if removal is blocked by entries).
@@ -347,7 +364,8 @@ Detail (`app/tools/bill-splitter/[splitId]/bill-split-client.tsx`, client):
   restrictions, and snapshot responses.
 - Client UI tests: lobby list/create/errors; detail rendering of additions,
   balances, settlements, permission-gated edit/delete, add/edit/delete flows,
-  participant management, and error states.
+  participant management, group rename/delete (including redirect after
+  delete), and error states.
 - Page guard tests for `/tools`, `/tools/bill-splitter`, and detail redirects.
 - Update header tests for the new Tools link/menu item and label mapping.
 - Verify with `pnpm db:generate` (commit generated migration), `pnpm lint`,
@@ -374,3 +392,8 @@ Detail (`app/tools/bill-splitter/[splitId]/bill-split-client.tsx`, client):
   participant in.
 - Settlement DP is exact up to 20 non-zero balances with a deterministic
   greedy fallback beyond that.
+- Group rename/delete has UI on the detail page (owner/admin); deleting returns
+  to the splitter lobby.
+- Demoted participants keep historical rows/balances but lose access until
+  re-promoted; user FKs use `ON DELETE RESTRICT` since there is no account
+  deletion flow today.
