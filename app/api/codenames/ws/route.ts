@@ -1,11 +1,11 @@
 import { upgradeWebSocket } from "@vercel/functions";
 import { connection } from "next/server";
 import { getRequestUser } from "@/lib/authz";
+import { isCodenamesRoomId } from "@/lib/codenames/ids";
 import { getRoomMembership } from "@/lib/codenames/store";
 import { attachSocket } from "@/lib/codenames/ws-hub";
 
 const MAX_PAYLOAD_BYTES = 16 * 1024;
-const MAX_ROOM_ID_LENGTH = 128;
 
 function errorResponse(error: string, status: number): Response {
   return Response.json({ error }, { status });
@@ -19,11 +19,7 @@ function parseRoomId(request: Request): string | null {
     return null;
   }
   const roomId = raw?.trim();
-  if (
-    !roomId ||
-    roomId.length > MAX_ROOM_ID_LENGTH ||
-    /[\s/?#]/.test(roomId)
-  ) {
+  if (!roomId || !isCodenamesRoomId(roomId)) {
     return null;
   }
   return roomId;

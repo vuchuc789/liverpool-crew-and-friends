@@ -174,7 +174,7 @@ export async function broadcastRoom(
     onlineUserIds = await getOnlineUserIds(roomId);
   } catch (error) {
     console.error("Codenames presence load error", error);
-    return;
+    onlineUserIds = new Set();
   }
 
   const liveEntries = entries.filter(
@@ -426,6 +426,11 @@ export async function handleSocketMessage(
 
   try {
     await performRoomAction(entry.user, entry.roomId, action);
+    try {
+      await broadcastRoom(entry.roomId);
+    } catch (broadcastError) {
+      console.error("Codenames local broadcast error", broadcastError);
+    }
   } catch (error) {
     if (error instanceof CodenamesError) {
       sendError(ws, error.code, error.message);

@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { getRoomSnapshotForUser } from "@/lib/codenames/actions";
+import { isCodenamesRoomId } from "@/lib/codenames/ids";
 import { errorResponse, getGamesUser } from "../guard";
 
 export async function GET(
@@ -14,6 +15,9 @@ export async function GET(
   }
 
   const { id } = await params;
+  if (!isCodenamesRoomId(id)) {
+    return Response.json({ error: "Room not found" }, { status: 404 });
+  }
 
   try {
     const snapshot = await getRoomSnapshotForUser(auth.user.id, id);

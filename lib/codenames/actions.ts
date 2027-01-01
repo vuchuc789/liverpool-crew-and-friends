@@ -2,10 +2,12 @@ import type { SessionUser } from "@/lib/authz";
 import { getOnlineUserIds } from "@/lib/codenames/presence";
 import { buildRoomSnapshot } from "@/lib/codenames/projection";
 import { publishRoomChanged } from "@/lib/codenames/realtime";
+import { effectiveRole } from "@/lib/roles";
 import {
   createRoom,
   getRoomForUser,
   getRoomMembership,
+  getUserAuthState,
   joinRoom,
   leaveRoom,
   listRooms,
@@ -31,6 +33,15 @@ async function publishSafely(roomId: string, version: number): Promise<void> {
   }
 }
 
+async function loadOnlineUserIdsSafely(roomId: string): Promise<Set<string>> {
+  try {
+    return await getOnlineUserIds(roomId);
+  } catch (error) {
+    console.error("Failed to load Codenames presence", error);
+    return new Set();
+  }
+}
+
 export async function performRoomAction(
   actor: SessionUser,
   roomId: string,
@@ -40,7 +51,16 @@ export async function performRoomAction(
     throw new CodenamesError("Forbidden", "FORBIDDEN");
   }
 
-  const onlineUserIds = await getOnlineUserIds(roomId);
+  const currentUser = await getUserAuthState(actor.id);
+  if (
+    !currentUser ||
+    effectiveRole({ email: currentUser.email, role: currentUser.role }) ===
+      "guest"
+  ) {
+    throw new CodenamesError("Forbidden", "FORBIDDEN");
+  }
+
+  const onlineUserIds = await loadOnlineUserIdsSafely(roomId);
   const next = await withRoomTransition(roomId, (state) =>
     applyRoomAction(state, { userId: actor.id }, action, { onlineUserIds }),
   );
@@ -66,7 +86,7 @@ export async function getRoomSnapshotForUser(
   if (!activeMember) {
     return null;
   }
-  const onlineUserIds = await getOnlineUserIds(roomId);
+  const onlineUserIds = await loadOnlineUserIdsSafely(roomId);
   try {
     return buildRoomSnapshot(state, { userId, onlineUserIds });
   } catch (error) {

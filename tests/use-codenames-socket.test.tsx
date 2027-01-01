@@ -141,6 +141,35 @@ describe("useCodenamesSocket", () => {
     expect(result.current.error).toBe("Invalid message");
   });
 
+  it("ignores stale snapshot versions and applies newer ones", () => {
+    const initial = snapshot(3);
+    const newest = snapshot(5);
+    const stale = snapshot(2);
+    const { result } = renderHook(() =>
+      useCodenamesSocket("room-1", initial),
+    );
+    const socket = FakeWebSocket.instances[0];
+
+    act(() => {
+      socket.open();
+    });
+
+    act(() => {
+      socket.serverMessage({ type: "state", snapshot: stale });
+    });
+    expect(result.current.snapshot).toEqual(initial);
+
+    act(() => {
+      socket.serverMessage({ type: "state", snapshot: newest });
+    });
+    expect(result.current.snapshot).toEqual(newest);
+
+    act(() => {
+      socket.serverMessage({ type: "state", snapshot: snapshot(4) });
+    });
+    expect(result.current.snapshot).toEqual(newest);
+  });
+
   it("sends actions only while the socket is open", () => {
     const initial = snapshot(1);
     const { result } = renderHook(() =>

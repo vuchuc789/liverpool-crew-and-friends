@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
 import {
@@ -10,6 +10,7 @@ import {
   user,
 } from "@/db/schema";
 import { BOARD_SIZE, getCodenamesConfig } from "@/lib/codenames/config";
+import { isCodenamesRoomId } from "@/lib/codenames/ids";
 import {
   CodenamesError,
   type CardColor,
@@ -79,11 +80,12 @@ export async function listRooms(): Promise<RoomSummary[]> {
 
 export async function getRoomForUser(
   userId: string,
-): Promise<{ roomId: string; status: RoomStatus } | null> {
+): Promise<{ roomId: string; status: RoomStatus; hasLeft: boolean } | null> {
   const [row] = await getDb()
     .select({
       roomId: codenamesRooms.id,
       status: codenamesRooms.status,
+      leftAt: codenamesRoomMembers.leftAt,
     })
     .from(codenamesRoomMembers)
     .innerJoin(
@@ -98,7 +100,27 @@ export async function getRoomForUser(
     return null;
   }
 
-  return { roomId: row.roomId, status: asRoomStatus(row.status) };
+  return {
+    roomId: row.roomId,
+    status: asRoomStatus(row.status),
+    hasLeft: row.leftAt !== null,
+  };
+}
+
+export async function getUserAuthState(
+  userId: string,
+): Promise<{ email: string; role: string } | null> {
+  const [row] = await getDb()
+    .select({ email: user.email, role: user.role })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1);
+
+  if (!row) {
+    return null;
+  }
+
+  return { email: row.email, role: row.role };
 }
 
 export async function createRoom(userId: string): Promise<string> {
@@ -170,6 +192,9 @@ export async function joinRoom(
   userId: string,
   team?: Team,
 ): Promise<void> {
+  if (!isCodenamesRoomId(roomId)) {
+    throw new CodenamesError("Room not found", "NOT_FOUND");
+  }
   const { maxPlayers } = getCodenamesConfig();
 
   await getDb().transaction(async (tx) => {
@@ -207,9 +232,29 @@ export async function joinRoom(
         throw new CodenamesError("Already in room", "CONFLICT");
       }
 
+      let restoredIsSpymaster = existing.isSpymaster;
+      if (existing.isSpymaster && existing.team !== null) {
+        const [activeSpymaster] = await tx
+          .select({ userId: codenamesRoomMembers.userId })
+          .from(codenamesRoomMembers)
+          .where(
+            and(
+              eq(codenamesRoomMembers.roomId, roomId),
+              eq(codenamesRoomMembers.team, existing.team),
+              eq(codenamesRoomMembers.isSpymaster, true),
+              isNull(codenamesRoomMembers.leftAt),
+              ne(codenamesRoomMembers.userId, userId),
+            ),
+          )
+          .limit(1);
+        if (activeSpymaster) {
+          restoredIsSpymaster = false;
+        }
+      }
+
       await tx
         .update(codenamesRoomMembers)
-        .set({ leftAt: null })
+        .set({ leftAt: null, isSpymaster: restoredIsSpymaster })
         .where(
           and(
             eq(codenamesRoomMembers.roomId, roomId),
@@ -282,6 +327,9 @@ export async function leaveRoom(
   roomId: string,
   userId: string,
 ): Promise<{ closed: boolean; reserved?: boolean }> {
+  if (!isCodenamesRoomId(roomId)) {
+    throw new CodenamesError("Room not found", "NOT_FOUND");
+  }
   return getDb().transaction(async (tx) => {
     const [room] = await tx
       .select({
@@ -393,6 +441,9 @@ async function loadRoomStateWithClient(
   client: DbClient,
   roomId: string,
 ): Promise<FullRoomState | null> {
+  if (!isCodenamesRoomId(roomId)) {
+    return null;
+  }
   const [room] = await client
     .select()
     .from(codenamesRooms)
@@ -514,6 +565,9 @@ export async function withRoomTransition(
   roomId: string,
   transition: (state: FullRoomState) => FullRoomState,
 ): Promise<FullRoomState> {
+  if (!isCodenamesRoomId(roomId)) {
+    throw new CodenamesError("Room not found", "NOT_FOUND");
+  }
   return getDb().transaction(async (tx) => {
     await tx.execute(
       sql`SELECT id FROM codenames_rooms WHERE id = ${roomId} FOR UPDATE`,
@@ -635,6 +689,9 @@ export async function getRoomMembership(
   isSpymaster: boolean;
   isReady: boolean;
 } | null> {
+  if (!isCodenamesRoomId(roomId)) {
+    return null;
+  }
   const [row] = await getDb()
     .select({
       userId: codenamesRoomMembers.userId,

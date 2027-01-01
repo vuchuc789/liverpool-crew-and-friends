@@ -244,7 +244,6 @@ function toggleSpymaster(
     const existing = state.players.find(
       (candidate) =>
         candidate.userId !== player.userId &&
-        !candidate.hasLeft &&
         candidate.team === player.team &&
         candidate.isSpymaster,
     );

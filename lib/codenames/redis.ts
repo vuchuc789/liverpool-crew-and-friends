@@ -13,6 +13,14 @@ export function getRedis(): RedisClient {
     client = new Redis(url, {
       lazyConnect: true,
       maxRetriesPerRequest: 1,
+      connectTimeout: 2_000,
+      commandTimeout: 2_000,
+      retryStrategy(times: number) {
+        if (times > 3) {
+          return null;
+        }
+        return Math.min(times * 200, 1_000);
+      },
     });
   }
   return client;

@@ -408,6 +408,25 @@ describe("broadcast", () => {
     await hub.detachSocket(guesserWs as never);
   });
 
+  it("still broadcasts snapshots when presence fails", async () => {
+    const ws = new FakeSocket();
+    await hub.attachSocket(ws as never, user("member", "spy"), "room-1");
+    ws.sent = [];
+    mocks.getOnlineUserIds.mockRejectedValue(new Error("redis down"));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    emitRoomEvent("room-1", 4);
+
+    await vi.waitFor(() => {
+      expect(ws.sent.length).toBeGreaterThan(0);
+    });
+    const snapshot = ws.lastState().snapshot as { onlineUserIds: string[] };
+    expect(snapshot.onlineUserIds).toEqual([]);
+    errorSpy.mockRestore();
+
+    await hub.detachSocket(ws as never);
+  });
+
   it("detaches and closes a socket when its snapshot is FORBIDDEN", async () => {
     const currentState = makeState();
     mocks.loadRoomState.mockImplementation(async () => currentState);
@@ -501,6 +520,26 @@ describe("handleSocketMessage", () => {
       { type: "select_team", team: "red" },
     );
     expect(mocks.publishRoomChanged).toHaveBeenCalledWith("room-1", 4);
+
+    await hub.detachSocket(ws as never);
+  });
+
+  it("broadcasts locally after a successful action without waiting for Redis", async () => {
+    const ws = new FakeSocket();
+    await hub.attachSocket(ws as never, user("member", "spy"), "room-1");
+    ws.sent = [];
+
+    await hub.handleSocketMessage(
+      ws as never,
+      JSON.stringify({ type: "select_team", team: "red" }),
+    );
+
+    expect(mocks.performRoomAction).toHaveBeenCalledTimes(1);
+    const states = ws.frames().filter((frame) => frame.type === "state");
+    expect(states.length).toBeGreaterThan(0);
+    expect((states[states.length - 1].snapshot as { roomId: string }).roomId).toBe(
+      "room-1",
+    );
 
     await hub.detachSocket(ws as never);
   });

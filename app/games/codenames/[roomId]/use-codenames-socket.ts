@@ -49,6 +49,7 @@ export function useCodenamesSocket(
     useState<CodenamesSocketStatus>("connecting");
   const [error, setError] = useState<string | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
+  const latestVersionRef = useRef(initialSnapshot.version);
 
   useEffect(() => {
     let disposed = false;
@@ -98,7 +99,17 @@ export function useCodenamesSocket(
         code?: unknown;
       };
       if (frame.type === "state" && frame.snapshot) {
-        setSnapshot(frame.snapshot as RoomSnapshot);
+        const nextSnapshot = frame.snapshot as RoomSnapshot;
+        if (
+          typeof nextSnapshot.version === "number" &&
+          Number.isFinite(nextSnapshot.version)
+        ) {
+          if (nextSnapshot.version < latestVersionRef.current) {
+            return;
+          }
+          latestVersionRef.current = nextSnapshot.version;
+        }
+        setSnapshot(nextSnapshot);
         setError(null);
         return;
       }

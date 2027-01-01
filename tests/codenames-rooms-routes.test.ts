@@ -73,7 +73,9 @@ function postJson(path: string, body?: unknown): Request {
   });
 }
 
-function roomParams(id = "room-1") {
+const ROOM_UUID = "00000000-0000-0000-0000-000000000001";
+
+function roomParams(id = ROOM_UUID) {
   return { params: Promise.resolve({ id }) };
 }
 
@@ -142,6 +144,7 @@ describe("GET /api/codenames/rooms", () => {
       mocks.getRoomForUser.mockResolvedValue({
         roomId: "room-1",
         status: "waiting",
+        hasLeft: false,
       });
 
       const response = await listRoomsRoute(request("/api/codenames/rooms"));
@@ -150,6 +153,7 @@ describe("GET /api/codenames/rooms", () => {
       expect(await response.json()).toEqual({
         rooms,
         currentRoomId: "room-1",
+        currentRoomHasLeft: false,
       });
       expect(mocks.connection).toHaveBeenCalledTimes(1);
       expect(mocks.getRoomForUser).toHaveBeenCalledWith(sessionUser.id);
@@ -167,6 +171,28 @@ describe("GET /api/codenames/rooms", () => {
     expect(await response.json()).toEqual({
       rooms: [],
       currentRoomId: null,
+      currentRoomHasLeft: false,
+    });
+  });
+
+  it("reports a reserved current room when the membership has left", async () => {
+    mocks.getRequestUser.mockResolvedValue(user("member"));
+    mocks.listRooms.mockResolvedValue([
+      makeSummary({ id: "room-1", playerCount: 10, maxPlayers: 10 }),
+    ]);
+    mocks.getRoomForUser.mockResolvedValue({
+      roomId: "room-1",
+      status: "playing",
+      hasLeft: true,
+    });
+
+    const response = await listRoomsRoute(request("/api/codenames/rooms"));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      rooms: [makeSummary({ id: "room-1", playerCount: 10, maxPlayers: 10 })],
+      currentRoomId: "room-1",
+      currentRoomHasLeft: true,
     });
   });
 
@@ -301,6 +327,18 @@ describe("GET /api/codenames/rooms/[id]", () => {
     expect(mocks.getRoomSnapshotForUser).not.toHaveBeenCalled();
   });
 
+  it("returns 404 for a malformed room id without hitting the service", async () => {
+    mocks.getRequestUser.mockResolvedValue(user("member"));
+
+    const response = await getRoomRoute(
+      request("/api/codenames/rooms/room-1"),
+      roomParams("room-1"),
+    );
+
+    expect(response.status).toBe(404);
+    expect(mocks.getRoomSnapshotForUser).not.toHaveBeenCalled();
+  });
+
   it.each(["member", "admin"] as const)(
     "returns the role-filtered snapshot for a %s",
     async (role) => {
@@ -311,7 +349,7 @@ describe("GET /api/codenames/rooms/[id]", () => {
 
       const response = await getRoomRoute(
         request("/api/codenames/rooms/room-1"),
-        roomParams("room-1"),
+        roomParams(ROOM_UUID),
       );
 
       expect(response.status).toBe(200);
@@ -319,7 +357,7 @@ describe("GET /api/codenames/rooms/[id]", () => {
       expect(mocks.connection).toHaveBeenCalledTimes(1);
       expect(mocks.getRoomSnapshotForUser).toHaveBeenCalledWith(
         sessionUser.id,
-        "room-1",
+        ROOM_UUID,
       );
     },
   );
@@ -330,7 +368,7 @@ describe("GET /api/codenames/rooms/[id]", () => {
 
     const response = await getRoomRoute(
       request("/api/codenames/rooms/missing"),
-      roomParams("missing"),
+      roomParams(ROOM_UUID),
     );
 
     expect(response.status).toBe(404);
@@ -391,6 +429,18 @@ describe("POST /api/codenames/rooms/[id]/join", () => {
     expect(mocks.joinCodenamesRoom).not.toHaveBeenCalled();
   });
 
+  it("returns 404 for a malformed room id without hitting the service", async () => {
+    mocks.getRequestUser.mockResolvedValue(user("member"));
+
+    const response = await joinRoomRoute(
+      postJson("/api/codenames/rooms/room-1/join"),
+      roomParams("room-1"),
+    );
+
+    expect(response.status).toBe(404);
+    expect(mocks.joinCodenamesRoom).not.toHaveBeenCalled();
+  });
+
   it("joins without a body and returns a snapshot", async () => {
     mocks.getRequestUser.mockResolvedValue(user("member"));
     mocks.joinCodenamesRoom.mockResolvedValue(null);
@@ -399,18 +449,18 @@ describe("POST /api/codenames/rooms/[id]/join", () => {
 
     const response = await joinRoomRoute(
       postJson("/api/codenames/rooms/room-1/join"),
-      roomParams("room-1"),
+      roomParams(ROOM_UUID),
     );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ snapshot });
     expect(mocks.connection).toHaveBeenCalledTimes(1);
     expect(mocks.joinCodenamesRoom).toHaveBeenCalledWith(
-      "room-1",
+      ROOM_UUID,
       "u1",
       undefined,
     );
-    expect(mocks.getRoomSnapshotForUser).toHaveBeenCalledWith("u1", "room-1");
+    expect(mocks.getRoomSnapshotForUser).toHaveBeenCalledWith("u1", ROOM_UUID);
   });
 
   it.each(["red", "blue"] as const)(
@@ -422,12 +472,12 @@ describe("POST /api/codenames/rooms/[id]/join", () => {
 
       const response = await joinRoomRoute(
         postJson("/api/codenames/rooms/room-1/join", { team }),
-        roomParams("room-1"),
+        roomParams(ROOM_UUID),
       );
 
       expect(response.status).toBe(200);
       expect(mocks.joinCodenamesRoom).toHaveBeenCalledWith(
-        "room-1",
+        ROOM_UUID,
         "u1",
         team,
       );
@@ -441,12 +491,12 @@ describe("POST /api/codenames/rooms/[id]/join", () => {
 
     const response = await joinRoomRoute(
       postJson("/api/codenames/rooms/room-1/join", {}),
-      roomParams("room-1"),
+      roomParams(ROOM_UUID),
     );
 
     expect(response.status).toBe(200);
     expect(mocks.joinCodenamesRoom).toHaveBeenCalledWith(
-      "room-1",
+      ROOM_UUID,
       "u1",
       undefined,
     );
@@ -459,7 +509,7 @@ describe("POST /api/codenames/rooms/[id]/join", () => {
 
     const response = await joinRoomRoute(
       postJson("/api/codenames/rooms/room-1/join", {}),
-      roomParams("room-1"),
+      roomParams(ROOM_UUID),
     );
 
     expect(response.status).toBe(200);
@@ -478,7 +528,7 @@ describe("POST /api/codenames/rooms/[id]/join", () => {
 
     const response = await joinRoomRoute(
       postJson("/api/codenames/rooms/room-1/join", body),
-      roomParams("room-1"),
+      roomParams(ROOM_UUID),
     );
 
     expect(response.status).toBe(400);
@@ -500,7 +550,7 @@ describe("POST /api/codenames/rooms/[id]/join", () => {
 
       const response = await joinRoomRoute(
         postJson("/api/codenames/rooms/room-1/join"),
-        roomParams("room-1"),
+        roomParams(ROOM_UUID),
       );
 
       expect(response.status).toBe(status);
@@ -514,7 +564,7 @@ describe("POST /api/codenames/rooms/[id]/join", () => {
 
     const response = await joinRoomRoute(
       postJson("/api/codenames/rooms/room-1/join"),
-      roomParams("room-1"),
+      roomParams(ROOM_UUID),
     );
 
     expect(response.status).toBe(500);
@@ -548,6 +598,18 @@ describe("POST /api/codenames/rooms/[id]/leave", () => {
     expect(mocks.leaveCodenamesRoom).not.toHaveBeenCalled();
   });
 
+  it("returns 404 for a malformed room id without hitting the service", async () => {
+    mocks.getRequestUser.mockResolvedValue(user("member"));
+
+    const response = await leaveRoomRoute(
+      postJson("/api/codenames/rooms/room-1/leave"),
+      roomParams("room-1"),
+    );
+
+    expect(response.status).toBe(404);
+    expect(mocks.leaveCodenamesRoom).not.toHaveBeenCalled();
+  });
+
   it.each([
     [true, { closed: true, reserved: false, state: null }],
     [false, { closed: false, reserved: true, state: null }],
@@ -559,13 +621,13 @@ describe("POST /api/codenames/rooms/[id]/leave", () => {
 
       const response = await leaveRoomRoute(
         postJson("/api/codenames/rooms/room-1/leave"),
-        roomParams("room-1"),
+        roomParams(ROOM_UUID),
       );
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ closed });
       expect(mocks.connection).toHaveBeenCalledTimes(1);
-      expect(mocks.leaveCodenamesRoom).toHaveBeenCalledWith("room-1", "u1");
+      expect(mocks.leaveCodenamesRoom).toHaveBeenCalledWith(ROOM_UUID, "u1");
     },
   );
 
@@ -584,7 +646,7 @@ describe("POST /api/codenames/rooms/[id]/leave", () => {
 
       const response = await leaveRoomRoute(
         postJson("/api/codenames/rooms/room-1/leave"),
-        roomParams("room-1"),
+        roomParams(ROOM_UUID),
       );
 
       expect(response.status).toBe(status);
@@ -598,7 +660,7 @@ describe("POST /api/codenames/rooms/[id]/leave", () => {
 
     const response = await leaveRoomRoute(
       postJson("/api/codenames/rooms/room-1/leave"),
-      roomParams("room-1"),
+      roomParams(ROOM_UUID),
     );
 
     expect(response.status).toBe(500);

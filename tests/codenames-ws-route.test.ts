@@ -33,6 +33,8 @@ vi.mock("@/lib/codenames/ws-hub", () => ({
 
 const { GET } = await import("@/app/api/codenames/ws/route");
 
+const ROOM_UUID = "00000000-0000-0000-0000-000000000001";
+
 function user(role: SessionUser["role"], id = "u1"): SessionUser {
   return {
     id,
@@ -62,7 +64,7 @@ describe("GET /api/codenames/ws", () => {
   it("returns 401 when signed out", async () => {
     mocks.getRequestUser.mockResolvedValue(null);
 
-    const response = await GET(wsRequest("room-1"));
+    const response = await GET(wsRequest(ROOM_UUID));
 
     expect(response.status).toBe(401);
     expect(mocks.connection).toHaveBeenCalled();
@@ -73,7 +75,7 @@ describe("GET /api/codenames/ws", () => {
   it("returns 403 for guests", async () => {
     mocks.getRequestUser.mockResolvedValue(user("guest"));
 
-    const response = await GET(wsRequest("room-1"));
+    const response = await GET(wsRequest(ROOM_UUID));
 
     expect(response.status).toBe(403);
     expect(mocks.getRoomMembership).not.toHaveBeenCalled();
@@ -99,14 +101,24 @@ describe("GET /api/codenames/ws", () => {
     expect(mocks.upgradeWebSocket).not.toHaveBeenCalled();
   });
 
+  it("returns 400 for a malformed non-UUID room id", async () => {
+    mocks.getRequestUser.mockResolvedValue(user("member"));
+
+    const response = await GET(wsRequest("room-1"));
+
+    expect(response.status).toBe(400);
+    expect(mocks.getRoomMembership).not.toHaveBeenCalled();
+    expect(mocks.upgradeWebSocket).not.toHaveBeenCalled();
+  });
+
   it("returns 403 for non-members", async () => {
     mocks.getRequestUser.mockResolvedValue(user("member"));
     mocks.getRoomMembership.mockResolvedValue(null);
 
-    const response = await GET(wsRequest("room-1"));
+    const response = await GET(wsRequest(ROOM_UUID));
 
     expect(response.status).toBe(403);
-    expect(mocks.getRoomMembership).toHaveBeenCalledWith("room-1", "u1");
+    expect(mocks.getRoomMembership).toHaveBeenCalledWith(ROOM_UUID, "u1");
     expect(mocks.upgradeWebSocket).not.toHaveBeenCalled();
   });
 
@@ -136,7 +148,7 @@ describe("GET /api/codenames/ws", () => {
         return new Response(null, { status: 204 });
       });
 
-      const response = await GET(wsRequest("room-1"));
+      const response = await GET(wsRequest(ROOM_UUID));
 
       expect(response.status).toBe(204);
       expect(order).toEqual([
@@ -160,7 +172,7 @@ describe("GET /api/codenames/ws", () => {
       expect(mocks.attachSocket).toHaveBeenCalledWith(
         fakeSocket,
         sessionUser,
-        "room-1",
+        ROOM_UUID,
       );
     },
   );

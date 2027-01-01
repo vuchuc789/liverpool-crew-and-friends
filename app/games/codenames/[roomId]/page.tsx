@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AppHeader } from "@/app/app-header";
 import { requireMember } from "@/lib/authz";
 import { getRoomSnapshotForUser } from "@/lib/codenames/actions";
+import { isCodenamesRoomId } from "@/lib/codenames/ids";
 import { CodenamesRoomClient } from "./codenames-room-client";
 
 export const instant = false;
@@ -15,6 +16,9 @@ export default async function RoomPage({
   await connection();
   const user = await requireMember();
   const { roomId } = await params;
+  if (!isCodenamesRoomId(roomId)) {
+    redirect("/games");
+  }
   const snapshot = await getRoomSnapshotForUser(user.id, roomId);
 
   if (!snapshot) {

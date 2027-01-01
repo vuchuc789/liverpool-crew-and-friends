@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   leaveRoom: vi.fn(),
   listRooms: vi.fn(),
   getRoomForUser: vi.fn(),
+  getUserAuthState: vi.fn(),
   applyRoomAction: vi.fn(),
   buildRoomSnapshot: vi.fn(),
   getOnlineUserIds: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("@/lib/codenames/store", () => ({
   leaveRoom: mocks.leaveRoom,
   listRooms: mocks.listRooms,
   getRoomForUser: mocks.getRoomForUser,
+  getUserAuthState: mocks.getUserAuthState,
 }));
 
 vi.mock("@/lib/codenames/transitions", () => ({
@@ -87,6 +89,10 @@ const snapshot = { roomId: "room-1", version: 1 } as RoomSnapshot;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.publishRoomChanged.mockResolvedValue(undefined);
+  mocks.getUserAuthState.mockResolvedValue({
+    email: "u1@example.com",
+    role: "member",
+  });
   mocks.loadRoomState.mockResolvedValue(makeState());
   mocks.withRoomTransition.mockImplementation(
     async (_roomId: string, transition: (state: FullRoomState) => FullRoomState) =>
@@ -155,9 +161,65 @@ describe("performRoomAction", () => {
     await expect(
       actions.performRoomAction(user("guest"), "room-1", { type: "agree" }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mocks.getUserAuthState).not.toHaveBeenCalled();
     expect(mocks.getOnlineUserIds).not.toHaveBeenCalled();
     expect(mocks.withRoomTransition).not.toHaveBeenCalled();
     expect(mocks.publishRoomChanged).not.toHaveBeenCalled();
+  });
+
+  it("reloads the current role and rejects a demoted or missing user", async () => {
+    mocks.getUserAuthState.mockResolvedValueOnce({
+      email: "u1@example.com",
+      role: "guest",
+    });
+    await expect(
+      actions.performRoomAction(user(), "room-1", { type: "agree" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    mocks.getUserAuthState.mockResolvedValueOnce(null);
+    await expect(
+      actions.performRoomAction(user(), "room-1", { type: "agree" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    expect(mocks.getUserAuthState).toHaveBeenCalledWith("u1");
+    expect(mocks.getOnlineUserIds).not.toHaveBeenCalled();
+    expect(mocks.withRoomTransition).not.toHaveBeenCalled();
+  });
+
+  it("allows members after reloading their role", async () => {
+    mocks.getUserAuthState.mockResolvedValueOnce({
+      email: "u1@example.com",
+      role: "member",
+    });
+    mocks.getOnlineUserIds.mockResolvedValueOnce(new Set(["u1"]));
+
+    const next = await actions.performRoomAction(user(), "room-1", {
+      type: "agree",
+    });
+    expect(next.room.version).toBe(2);
+    expect(mocks.getUserAuthState).toHaveBeenCalledWith("u1");
+    expect(mocks.withRoomTransition).toHaveBeenCalled();
+  });
+
+  it("degrades presence failures to an empty online set", async () => {
+    mocks.getUserAuthState.mockResolvedValue({
+      email: "u1@example.com",
+      role: "member",
+    });
+    mocks.getOnlineUserIds.mockRejectedValue(new Error("redis down"));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const next = await actions.performRoomAction(user(), "room-1", {
+      type: "agree",
+    });
+    expect(next.room.version).toBe(2);
+    expect(mocks.applyRoomAction).toHaveBeenCalledWith(
+      makeState(),
+      { userId: "u1" },
+      { type: "agree" },
+      { onlineUserIds: new Set() },
+    );
+    errorSpy.mockRestore();
   });
 
   it("still returns the state if publishing fails", async () => {
@@ -225,6 +287,29 @@ describe("getRoomSnapshotForUser", () => {
       userId: "u1",
       onlineUserIds: online,
     });
+  });
+
+  it("still builds a snapshot when presence fails", async () => {
+    const state = makeState();
+    mocks.loadRoomState.mockResolvedValueOnce(state);
+    mocks.getRoomMembership.mockResolvedValueOnce({
+      userId: "u1",
+      team: "red",
+      isSpymaster: false,
+      isReady: false,
+    });
+    mocks.getOnlineUserIds.mockRejectedValueOnce(new Error("redis down"));
+    mocks.buildRoomSnapshot.mockReturnValueOnce(snapshot);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      actions.getRoomSnapshotForUser("u1", "room-1"),
+    ).resolves.toBe(snapshot);
+    expect(mocks.buildRoomSnapshot).toHaveBeenCalledWith(state, {
+      userId: "u1",
+      onlineUserIds: new Set(),
+    });
+    errorSpy.mockRestore();
   });
 });
 

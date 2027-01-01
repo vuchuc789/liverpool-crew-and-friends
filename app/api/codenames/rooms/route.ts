@@ -22,6 +22,7 @@ export async function GET(request: Request) {
     return Response.json({
       rooms,
       currentRoomId: current?.roomId ?? null,
+      currentRoomHasLeft: current?.hasLeft ?? false,
     });
   } catch (error) {
     return errorResponse(error);

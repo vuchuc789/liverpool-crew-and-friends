@@ -766,6 +766,7 @@ describe("Socket status and errors", () => {
 });
 
 describe("RoomPage guard", () => {
+  const ROOM_UUID = "00000000-0000-0000-0000-000000000001";
   const member = {
     id: "u1",
     email: "member@example.com",
@@ -780,10 +781,20 @@ describe("RoomPage guard", () => {
     getRoomSnapshotMock.mockResolvedValue(null);
 
     await expect(
-      RoomPage({ params: Promise.resolve({ roomId: "room-1" }) }),
+      RoomPage({ params: Promise.resolve({ roomId: ROOM_UUID }) }),
     ).rejects.toThrow("REDIRECT:/games");
     expect(connectionMock).toHaveBeenCalled();
-    expect(getRoomSnapshotMock).toHaveBeenCalledWith("u1", "room-1");
+    expect(getRoomSnapshotMock).toHaveBeenCalledWith("u1", ROOM_UUID);
+    expect(redirectMock).toHaveBeenCalledWith("/games");
+  });
+
+  it("redirects to /games for a malformed room id without querying a snapshot", async () => {
+    requireMemberMock.mockResolvedValue(member);
+
+    await expect(
+      RoomPage({ params: Promise.resolve({ roomId: "room-1" }) }),
+    ).rejects.toThrow("REDIRECT:/games");
+    expect(getRoomSnapshotMock).not.toHaveBeenCalled();
     expect(redirectMock).toHaveBeenCalledWith("/games");
   });
 
@@ -791,7 +802,7 @@ describe("RoomPage guard", () => {
     requireMemberMock.mockResolvedValue(member);
     getRoomSnapshotMock.mockResolvedValue(makeWaitingSnapshot());
 
-    render(await RoomPage({ params: Promise.resolve({ roomId: "room-1" }) }));
+    render(await RoomPage({ params: Promise.resolve({ roomId: ROOM_UUID }) }));
 
     expect(screen.getByTestId("app-header").textContent).toContain("u1");
     expect(screen.getByRole("region", { name: "Red team" })).toBeTruthy();

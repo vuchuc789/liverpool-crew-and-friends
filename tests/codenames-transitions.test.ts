@@ -1058,6 +1058,60 @@ describe("play_again", () => {
 });
 
 describe("spymaster seat reservation and membership", () => {
+  it("keeps a left spymaster seat reserved across finish, rematch, and restore", () => {
+    const players = makePlayers().map((p) =>
+      p.userId === "p1" ? { ...p, hasLeft: true } : p,
+    );
+    const cards = makeCards().map((card, position) =>
+      position === 0
+        ? { ...card, color: "blue" as const, revealed: false }
+        : { ...card, revealed: true },
+    );
+    const playing = makeState({
+      roomStatus: "playing",
+      players,
+      game: {
+        activeTeam: "blue",
+        startingTeam: "blue",
+        clueWord: "clue",
+        clueNumber: 2,
+        selectedPosition: 0,
+        agreements: [{ userId: "p4", position: 0 }],
+        cards,
+      },
+    });
+
+    const finished = act(playing, "p3", { type: "reveal" });
+    expect(finished.room.status).toBe("finished");
+    expect(finished.game?.winnerTeam).toBe("blue");
+
+    const rematch = act(finished, "p4", { type: "play_again" });
+    expect(rematch.room.status).toBe("waiting");
+    expect(rematch.players.find((p) => p.userId === "p1")?.isSpymaster).toBe(
+      true,
+    );
+
+    expectCode(
+      () =>
+        act(rematch, "p2", {
+          type: "toggle_spymaster",
+          enabled: true,
+        }),
+      "CONFLICT",
+    );
+
+    const restored = {
+      ...rematch,
+      players: rematch.players.map((p) =>
+        p.userId === "p1" ? { ...p, hasLeft: false, isReady: false } : p,
+      ),
+    };
+    const activeRedSpymasters = restored.players.filter(
+      (p) => !p.hasLeft && p.team === "red" && p.isSpymaster,
+    );
+    expect(activeRedSpymasters.map((p) => p.userId)).toEqual(["p1"]);
+  });
+
   it("forbids non-spymasters while the spymaster is offline or has left, and no action changes the seat", () => {
     const players = makePlayers().map((p) =>
       p.userId === "p1" ? { ...p, hasLeft: true } : p,

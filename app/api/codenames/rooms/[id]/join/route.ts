@@ -3,6 +3,7 @@ import {
   getRoomSnapshotForUser,
   joinCodenamesRoom,
 } from "@/lib/codenames/actions";
+import { isCodenamesRoomId } from "@/lib/codenames/ids";
 import type { Team } from "@/lib/codenames/types";
 import {
   errorResponse,
@@ -22,6 +23,9 @@ export async function POST(
   }
 
   const { id } = await params;
+  if (!isCodenamesRoomId(id)) {
+    return Response.json({ error: "Room not found" }, { status: 404 });
+  }
   const parsed = await parseOptionalJsonObject(request);
   if (parsed.response) {
     return parsed.response;

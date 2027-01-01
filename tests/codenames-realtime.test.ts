@@ -246,6 +246,55 @@ describe("presence", () => {
     await presence.touchConnection("room-1", "c2");
     expect([...(await presence.getOnlineUserIds("room-1"))]).toEqual(["u1"]);
   });
+
+  it("degrades to an empty online set and no-op writes when Redis is unconfigured", async () => {
+    delete process.env.REDIS_URL;
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const presence = await import("@/lib/codenames/presence");
+
+    await expect(presence.getOnlineUserIds("room-1")).resolves.toEqual(
+      new Set(),
+    );
+    await expect(
+      presence.registerConnection("room-1", "u1", "c1"),
+    ).resolves.toBeUndefined();
+    await expect(
+      presence.touchConnection("room-1", "c1"),
+    ).resolves.toBeUndefined();
+    await expect(
+      presence.unregisterConnection("room-1", "c1"),
+    ).resolves.toBeUndefined();
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("degrades when Redis commands fail", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const redisMod = await import("@/lib/codenames/redis");
+    const client = redisMod.getRedis();
+    const failing = async () => {
+      throw new Error("redis unavailable");
+    };
+    client.zrangebyscore = failing as never;
+    client.zrem = failing as never;
+    client.zscore = failing as never;
+    const presence = await import("@/lib/codenames/presence");
+
+    await expect(presence.getOnlineUserIds("room-1")).resolves.toEqual(
+      new Set(),
+    );
+    await expect(
+      presence.registerConnection("room-1", "u1", "c1"),
+    ).resolves.toBeUndefined();
+    await expect(
+      presence.touchConnection("room-1", "c1"),
+    ).resolves.toBeUndefined();
+    await expect(
+      presence.unregisterConnection("room-1", "c1"),
+    ).resolves.toBeUndefined();
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
 });
 
 describe("pub/sub", () => {

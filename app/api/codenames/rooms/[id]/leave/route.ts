@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { leaveCodenamesRoom } from "@/lib/codenames/actions";
+import { isCodenamesRoomId } from "@/lib/codenames/ids";
 import { errorResponse, getGamesUser } from "../../guard";
 
 export async function POST(
@@ -14,6 +15,9 @@ export async function POST(
   }
 
   const { id } = await params;
+  if (!isCodenamesRoomId(id)) {
+    return Response.json({ error: "Room not found" }, { status: 404 });
+  }
 
   try {
     const result = await leaveCodenamesRoom(id, auth.user.id);

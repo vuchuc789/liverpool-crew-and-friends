@@ -225,6 +225,71 @@ describe("LobbyClient", () => {
     expect(link.getAttribute("href")).toBe("/games/codenames/room-9");
   });
 
+  it("rejoins a reserved current room through the join API even when it is full", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch((method, url) => {
+      if (method === "GET" && url === "/api/codenames/rooms") {
+        return jsonResponse({
+          rooms: [
+            makeRoom({
+              id: "room-9",
+              status: "playing",
+              playerCount: 10,
+              maxPlayers: 10,
+            }),
+          ],
+          currentRoomId: "room-9",
+          currentRoomHasLeft: true,
+        });
+      }
+      if (method === "POST" && url === "/api/codenames/rooms/room-9/join") {
+        return jsonResponse({ ok: true });
+      }
+      return jsonResponse({ error: "not found" }, 404);
+    });
+
+    render(<LobbyClient />);
+
+    const rejoin = await screen.findByRole("button", {
+      name: "Rejoin current room",
+    });
+    expect(screen.queryByRole("link", { name: /rejoin/i })).toBeNull();
+    await user.click(rejoin);
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith("/games/codenames/room-9");
+    });
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input) === "/api/codenames/rooms/room-9/join" &&
+          (init?.method ?? "GET").toUpperCase() === "POST" &&
+          JSON.stringify(JSON.parse(String(init?.body))) === "{}",
+      ),
+    ).toBe(true);
+  });
+
+  it("disables Join on the current room", async () => {
+    stubFetch((method, url) => {
+      if (method === "GET" && url === "/api/codenames/rooms") {
+        return jsonResponse({
+          rooms: [makeRoom({ id: "room-9", status: "waiting" })],
+          currentRoomId: "room-9",
+          currentRoomHasLeft: false,
+        });
+      }
+      return jsonResponse({ error: "not found" }, 404);
+    });
+
+    render(<LobbyClient />);
+
+    await screen.findByRole("link", { name: /rejoin/i });
+    const joinButton = screen.getByRole("button", {
+      name: "Join",
+    }) as HTMLButtonElement;
+    expect(joinButton.disabled).toBe(true);
+  });
+
   it("shows an alert when loading rooms fails", async () => {
     stubFetch((method, url) => {
       if (method === "GET" && url === "/api/codenames/rooms") {

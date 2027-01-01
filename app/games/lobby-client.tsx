@@ -25,12 +25,14 @@ async function readError(response: Response, fallback: string) {
 type RoomsResponse = {
   rooms?: RoomSummary[];
   currentRoomId?: string | null;
+  currentRoomHasLeft?: boolean;
 };
 
 export function LobbyClient(): JSX.Element {
   const router = useRouter();
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [currentRoomId, setCurrentRoomId] = useState<string | null>(null);
+  const [currentRoomHasLeft, setCurrentRoomHasLeft] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,6 +55,7 @@ export function LobbyClient(): JSX.Element {
           setCurrentRoomId(
             typeof data.currentRoomId === "string" ? data.currentRoomId : null,
           );
+          setCurrentRoomHasLeft(data.currentRoomHasLeft === true);
         }
       } catch (caught) {
         if (!cancelled) {
@@ -126,6 +129,9 @@ export function LobbyClient(): JSX.Element {
   }
 
   function handleJoinClick(room: RoomSummary) {
+    if (room.id === currentRoomId) {
+      return;
+    }
     if (room.status === "playing") {
       setTeamPickerRoomId(room.id);
       return;
@@ -161,12 +167,23 @@ export function LobbyClient(): JSX.Element {
       ) : null}
 
       {currentRoomId ? (
-        <Link
-          href={`/games/codenames/${currentRoomId}`}
-          className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-4 py-2 text-sm font-medium text-ink transition hover:border-accent"
-        >
-          Rejoin current room
-        </Link>
+        currentRoomHasLeft ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void joinRoom(currentRoomId)}
+            className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-4 py-2 text-sm font-medium text-ink transition hover:border-accent disabled:opacity-60"
+          >
+            Rejoin current room
+          </button>
+        ) : (
+          <Link
+            href={`/games/codenames/${currentRoomId}`}
+            className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-4 py-2 text-sm font-medium text-ink transition hover:border-accent"
+          >
+            Rejoin current room
+          </Link>
+        )
       ) : null}
 
       {loading ? (
@@ -185,6 +202,7 @@ export function LobbyClient(): JSX.Element {
         {rooms.map((room) => {
           const spotsLeft = Math.max(0, room.maxPlayers - room.playerCount);
           const full = spotsLeft === 0;
+          const isCurrentRoom = room.id === currentRoomId;
           const pickingTeam = teamPickerRoomId === room.id;
           return (
             <li
@@ -239,7 +257,7 @@ export function LobbyClient(): JSX.Element {
               ) : (
                 <button
                   type="button"
-                  disabled={busy || full}
+                  disabled={busy || full || isCurrentRoom}
                   onClick={() => handleJoinClick(room)}
                   className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-60"
                 >
