@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { JSX } from "react";
 import { HeaderMenu } from "@/app/header-menu";
+import { HeaderNav } from "@/app/header-nav";
 import { ThemeSwitcher } from "@/app/theme-switcher";
 import { UserMenu } from "@/app/user-menu";
 import type { SessionUser } from "@/lib/authz";
@@ -23,26 +24,7 @@ export function AppHeader({ user }: AppHeaderProps): JSX.Element {
         </Link>
 
         <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:justify-start sm:gap-4">
-          <nav className="hidden items-center gap-1 text-sm sm:flex">
-            <Link
-              href="/"
-              className="rounded-full bg-pill px-3 py-1.5 font-medium text-ink"
-            >
-              Gallery
-            </Link>
-            <Link
-              href="/games"
-              className="rounded-full px-3 py-1.5 font-medium text-ink transition hover:bg-pill"
-            >
-              Games
-            </Link>
-            <Link
-              href="/tools"
-              className="rounded-full px-3 py-1.5 font-medium text-ink transition hover:bg-pill"
-            >
-              Tools
-            </Link>
-          </nav>
+          <HeaderNav />
 
           <HeaderMenu name={user.nickname ?? user.name} />
 
