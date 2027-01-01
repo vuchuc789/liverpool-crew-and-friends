@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { BillSplitSnapshot } from "@/lib/bill-splitter/types";
 
 import { BillSplitClient } from "@/app/tools/bill-splitter/[splitId]/bill-split-client";
+
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
 
 function makeSnapshot(
   overrides: Partial<BillSplitSnapshot> = {},

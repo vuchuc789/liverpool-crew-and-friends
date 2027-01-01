@@ -1,19 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type JSX } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type JSX } from "react";
 import { formatPence } from "@/lib/bill-splitter/money";
 import { canModifyEntry } from "@/lib/bill-splitter/permissions";
 import type {
   BillSplitEntry,
   BillSplitEntryInput,
-  BillSplitParticipant,
+  BillSplitMember,
   BillSplitSnapshot,
 } from "@/lib/bill-splitter/types";
 import { EntryForm } from "./entry-form";
 
-function displayName(participant: BillSplitParticipant): string {
-  return participant.nickname ?? participant.name;
+function displayName(person: {
+  name: string;
+  nickname: string | null;
+}): string {
+  return person.nickname ?? person.name;
 }
 
 async function readError(response: Response, fallback: string) {
@@ -38,6 +42,7 @@ export function BillSplitClient({
 }: {
   initialSnapshot: BillSplitSnapshot;
 }): JSX.Element {
+  const router = useRouter();
   const [snapshot, setSnapshot] = useState<BillSplitSnapshot>(initialSnapshot);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<BillSplitEntry | null>(
@@ -46,6 +51,51 @@ export function BillSplitClient({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [entryError, setEntryError] = useState<string | null>(null);
   const [addFormKey, setAddFormKey] = useState(0);
+  const [managementError, setManagementError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState(snapshot.group.name);
+  const [savingRename, setSavingRename] = useState(false);
+  const [pendingDeleteSplit, setPendingDeleteSplit] = useState(false);
+  const [deletingSplit, setDeletingSplit] = useState(false);
+  const [members, setMembers] = useState<BillSplitMember[]>([]);
+  const [selectedMemberId, setSelectedMemberId] = useState("");
+  const [addingParticipant, setAddingParticipant] = useState(false);
+  const [removingParticipantId, setRemovingParticipantId] = useState<
+    string | null
+  >(null);
+
+  const canManageParticipants = snapshot.viewer.canManageParticipants;
+
+  useEffect(() => {
+    if (!canManageParticipants) return;
+    let cancelled = false;
+    async function loadMembers(): Promise<void> {
+      try {
+        const response = await fetch("/api/bill-splitter/members");
+        if (!response.ok) {
+          const message = await readError(response, "Failed to load members");
+          if (!cancelled) setManagementError(message);
+          return;
+        }
+        const data = (await response.json()) as {
+          members?: BillSplitMember[];
+        };
+        if (!cancelled && Array.isArray(data.members)) {
+          setMembers(data.members);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setManagementError(
+            error instanceof Error ? error.message : "Failed to load members",
+          );
+        }
+      }
+    }
+    void loadMembers();
+    return () => {
+      cancelled = true;
+    };
+  }, [canManageParticipants]);
 
   const participants = snapshot.group.participants;
   const names = new Map<string, string>();
@@ -163,6 +213,140 @@ export function BillSplitClient({
     }
   }
 
+  async function handleRename(): Promise<void> {
+    if (savingRename) return;
+    setSavingRename(true);
+    setManagementError(null);
+    try {
+      const response = await fetch(
+        `/api/bill-splitter/groups/${snapshot.group.id}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: renameValue }),
+        },
+      );
+      if (!response.ok) {
+        setManagementError(await readError(response, "Failed to rename split"));
+        return;
+      }
+      const data = (await response.json()) as {
+        snapshot?: BillSplitSnapshot;
+      };
+      if (!data.snapshot) {
+        setManagementError("Rename response was missing a snapshot");
+        return;
+      }
+      setSnapshot(data.snapshot);
+      setRenaming(false);
+    } catch (error) {
+      setManagementError(
+        error instanceof Error ? error.message : "Failed to rename split",
+      );
+    } finally {
+      setSavingRename(false);
+    }
+  }
+
+  async function handleDeleteSplit(): Promise<void> {
+    if (deletingSplit) return;
+    setDeletingSplit(true);
+    setManagementError(null);
+    try {
+      const response = await fetch(
+        `/api/bill-splitter/groups/${snapshot.group.id}`,
+        { method: "DELETE" },
+      );
+      if (!response.ok) {
+        setManagementError(await readError(response, "Failed to delete split"));
+        return;
+      }
+      setPendingDeleteSplit(false);
+      router.push("/tools/bill-splitter");
+    } catch (error) {
+      setManagementError(
+        error instanceof Error ? error.message : "Failed to delete split",
+      );
+    } finally {
+      setDeletingSplit(false);
+    }
+  }
+
+  async function handleAddParticipant(): Promise<void> {
+    if (!selectedMemberId || addingParticipant) return;
+    setAddingParticipant(true);
+    setManagementError(null);
+    try {
+      const response = await fetch(
+        `/api/bill-splitter/groups/${snapshot.group.id}/participants`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ userId: selectedMemberId }),
+        },
+      );
+      if (!response.ok) {
+        setManagementError(
+          await readError(response, "Failed to add participant"),
+        );
+        return;
+      }
+      const data = (await response.json()) as {
+        snapshot?: BillSplitSnapshot;
+      };
+      if (!data.snapshot) {
+        setManagementError("Add participant response was missing a snapshot");
+        return;
+      }
+      setSnapshot(data.snapshot);
+      setSelectedMemberId("");
+    } catch (error) {
+      setManagementError(
+        error instanceof Error ? error.message : "Failed to add participant",
+      );
+    } finally {
+      setAddingParticipant(false);
+    }
+  }
+
+  async function handleRemoveParticipant(userId: string): Promise<void> {
+    if (removingParticipantId) return;
+    setRemovingParticipantId(userId);
+    setManagementError(null);
+    try {
+      const response = await fetch(
+        `/api/bill-splitter/groups/${snapshot.group.id}/participants/${userId}`,
+        { method: "DELETE" },
+      );
+      if (!response.ok) {
+        setManagementError(
+          await readError(response, "Failed to remove participant"),
+        );
+        return;
+      }
+      const data = (await response.json()) as {
+        snapshot?: BillSplitSnapshot;
+      };
+      if (!data.snapshot) {
+        setManagementError(
+          "Remove participant response was missing a snapshot",
+        );
+        return;
+      }
+      setSnapshot(data.snapshot);
+    } catch (error) {
+      setManagementError(
+        error instanceof Error ? error.message : "Failed to remove participant",
+      );
+    } finally {
+      setRemovingParticipantId(null);
+    }
+  }
+
+  const availableMembers = members.filter(
+    (member) => !names.has(member.id),
+  );
+
   return (
     <div className="space-y-8">
       <div>
@@ -176,6 +360,80 @@ export function BillSplitClient({
           {snapshot.group.name}
         </h1>
         <p className="mt-3 text-sm text-muted">{`Owner: ${ownerName}`}</p>
+        {snapshot.viewer.canManageGroup ? (
+          <div className="mt-4">
+            {renaming ? (
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="rename-split"
+                    className="block text-sm font-medium text-ink"
+                  >
+                    Split name
+                  </label>
+                  <input
+                    id="rename-split"
+                    type="text"
+                    value={renameValue}
+                    onChange={(event) => setRenameValue(event.target.value)}
+                    disabled={savingRename}
+                    className="w-full rounded-xl border border-line bg-card px-4 py-2.5 text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-60"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleRename()}
+                    disabled={savingRename}
+                    className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-60"
+                  >
+                    Save name
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenaming(false);
+                      setRenameValue(snapshot.group.name);
+                    }}
+                    disabled={savingRename}
+                    className="rounded-full border border-line px-4 py-2 text-sm font-medium text-muted transition hover:border-ink/40 hover:text-ink disabled:opacity-60"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManagementError(null);
+                    setRenameValue(snapshot.group.name);
+                    setRenaming(true);
+                  }}
+                  className="rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:border-accent hover:text-accent"
+                >
+                  Rename split
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManagementError(null);
+                    setPendingDeleteSplit(true);
+                  }}
+                  className="rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:border-accent hover:text-accent"
+                >
+                  Delete split
+                </button>
+              </div>
+            )}
+          </div>
+        ) : null}
+        {managementError ? (
+          <p role="alert" className="mt-4 text-sm text-accent">
+            {managementError}
+          </p>
+        ) : null}
       </div>
 
       <section
@@ -195,9 +453,55 @@ export function BillSplitClient({
                   Owner
                 </span>
               ) : null}
+              {canManageParticipants &&
+              participant.id !== snapshot.group.ownerId ? (
+                <button
+                  type="button"
+                  aria-label={`Remove ${displayName(participant)}`}
+                  onClick={() => void handleRemoveParticipant(participant.id)}
+                  disabled={removingParticipantId === participant.id}
+                  className="rounded-full border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:border-accent hover:text-accent disabled:opacity-60"
+                >
+                  Remove
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>
+        {canManageParticipants ? (
+          <div className="mt-4 space-y-1">
+            <label
+              htmlFor="add-participant"
+              className="block text-sm font-medium text-ink"
+            >
+              Add participant
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                id="add-participant"
+                value={selectedMemberId}
+                onChange={(event) => setSelectedMemberId(event.target.value)}
+                disabled={addingParticipant}
+                className="rounded-xl border border-line bg-card px-4 py-2.5 text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-60"
+              >
+                <option value="">Select a person</option>
+                {availableMembers.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {displayName(member)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => void handleAddParticipant()}
+                disabled={!selectedMemberId || addingParticipant}
+                className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-60"
+              >
+                Add person
+              </button>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <section
@@ -358,6 +662,52 @@ export function BillSplitClient({
           </ul>
         )}
       </section>
+
+      {pendingDeleteSplit ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (!deletingSplit) setPendingDeleteSplit(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-split-dialog-title"
+            className="w-full max-w-md rounded-2xl border border-line bg-card p-6 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2
+              id="delete-split-dialog-title"
+              className="font-display text-3xl leading-none text-ink"
+            >
+              Delete this split?
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-muted">
+              “{snapshot.group.name}” and all of its additions will be
+              permanently removed. This cannot be undone.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteSplit(false)}
+                disabled={deletingSplit}
+                className="rounded-full border border-line px-4 py-2 text-sm font-medium text-muted transition hover:border-ink/40 hover:text-ink disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteSplit()}
+                disabled={deletingSplit}
+                className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-60"
+              >
+                Delete split
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {pendingDelete ? (
         <div

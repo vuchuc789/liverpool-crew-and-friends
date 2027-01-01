@@ -9,6 +9,12 @@ import type {
 
 import { BillSplitClient } from "@/app/tools/bill-splitter/[splitId]/bill-split-client";
 
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
+
 const participants = [
   { id: "owner", name: "Owner", nickname: null },
   { id: "adder", name: "Adder", nickname: null },
