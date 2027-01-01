@@ -232,6 +232,62 @@ describe("attachSocket", () => {
     );
     expect(ws.closed).toBe(true);
   });
+
+  it("rejects non-members without registering presence or subscribing", async () => {
+    const ws = new FakeSocket();
+    await hub.attachSocket(
+      ws as never,
+      user("member", "outsider"),
+      "room-1",
+    );
+
+    expect(mocks.registerConnection).not.toHaveBeenCalled();
+    expect(mocks.subscribeToRoom).not.toHaveBeenCalled();
+    expect(ws.frames()).toContainEqual({
+      type: "error",
+      code: "FORBIDDEN",
+      message: "Not a room member",
+    });
+    expect(ws.closed).toBe(true);
+  });
+
+  it("rejects left/reserved members without registering presence or subscribing", async () => {
+    const state = makeState();
+    state.players[1].hasLeft = true;
+    mocks.loadRoomState.mockResolvedValue(state);
+    const ws = new FakeSocket();
+
+    await hub.attachSocket(
+      ws as never,
+      user("member", "guesser"),
+      "room-1",
+    );
+
+    expect(mocks.registerConnection).not.toHaveBeenCalled();
+    expect(mocks.subscribeToRoom).not.toHaveBeenCalled();
+    expect(ws.frames()).toContainEqual({
+      type: "error",
+      code: "FORBIDDEN",
+      message: "Not a room member",
+    });
+    expect(ws.closed).toBe(true);
+  });
+
+  it("rejects a missing room without registering presence or subscribing", async () => {
+    mocks.loadRoomState.mockResolvedValue(null);
+    const ws = new FakeSocket();
+
+    await hub.attachSocket(ws as never, user("member", "spy"), "room-1");
+
+    expect(mocks.registerConnection).not.toHaveBeenCalled();
+    expect(mocks.subscribeToRoom).not.toHaveBeenCalled();
+    expect(ws.frames()).toContainEqual({
+      type: "error",
+      code: "NOT_FOUND",
+      message: "Room not found",
+    });
+    expect(ws.closed).toBe(true);
+  });
 });
 
 describe("broadcast", () => {
@@ -245,8 +301,14 @@ describe("broadcast", () => {
       user("member", "guesser"),
       "room-1",
     );
+    // One room-level subscription regardless of socket count.
+    expect(mocks.subscribeToRoom).toHaveBeenCalledTimes(1);
+    expect(roomListeners.get("room-1")?.size).toBe(1);
+
     spyWs.sent = [];
     guesserWs.sent = [];
+    mocks.loadRoomState.mockClear();
+    mocks.getOnlineUserIds.mockClear();
 
     emitRoomEvent("room-1", 4);
 
@@ -254,6 +316,11 @@ describe("broadcast", () => {
       expect(spyWs.sent.length).toBeGreaterThan(0);
       expect(guesserWs.sent.length).toBeGreaterThan(0);
     });
+    // A single event fans out once, not once per socket.
+    expect(mocks.loadRoomState).toHaveBeenCalledTimes(1);
+    expect(mocks.getOnlineUserIds).toHaveBeenCalledTimes(1);
+    expect(spyWs.sent).toHaveLength(1);
+    expect(guesserWs.sent).toHaveLength(1);
 
     const spySnapshot = spyWs.lastState().snapshot as {
       game: { map: unknown; cards: Array<{ color: unknown }> };
@@ -272,6 +339,76 @@ describe("broadcast", () => {
 
     await hub.detachSocket(spyWs as never);
     await hub.detachSocket(guesserWs as never);
+  });
+
+  it("detaches and closes a socket when its snapshot is FORBIDDEN", async () => {
+    const currentState = makeState();
+    mocks.loadRoomState.mockImplementation(async () => currentState);
+    const spyWs = new FakeSocket();
+    const guesserWs = new FakeSocket();
+    await hub.attachSocket(spyWs as never, user("member", "spy"), "room-1");
+    await hub.attachSocket(
+      guesserWs as never,
+      user("member", "guesser"),
+      "room-1",
+    );
+    const guesserConnectionId = mocks.registerConnection.mock.calls.find(
+      (call) => call[1] === "guesser",
+    )?.[2];
+    mocks.unregisterConnection.mockClear();
+    spyWs.sent = [];
+    guesserWs.sent = [];
+
+    // The guesser has left (e.g. via REST) while still holding a socket.
+    currentState.players[1].hasLeft = true;
+    emitRoomEvent("room-1", 4);
+
+    await vi.waitFor(() => {
+      expect(guesserWs.closed).toBe(true);
+      expect(mocks.unregisterConnection).toHaveBeenCalledWith(
+        "room-1",
+        guesserConnectionId,
+      );
+    });
+    expect(guesserWs.frames()).toContainEqual(
+      expect.objectContaining({ type: "error", code: "FORBIDDEN" }),
+    );
+    expect(spyWs.closed).toBe(false);
+    expect(roomListeners.get("room-1")?.size).toBe(1);
+
+    await hub.detachSocket(spyWs as never);
+    expect(roomListeners.size).toBe(0);
+  });
+
+  it("detaches and closes all sockets when the room is NOT_FOUND", async () => {
+    const spyWs = new FakeSocket();
+    const guesserWs = new FakeSocket();
+    await hub.attachSocket(spyWs as never, user("member", "spy"), "room-1");
+    await hub.attachSocket(
+      guesserWs as never,
+      user("member", "guesser"),
+      "room-1",
+    );
+    expect(roomListeners.get("room-1")?.size).toBe(1);
+    mocks.unregisterConnection.mockClear();
+    spyWs.sent = [];
+    guesserWs.sent = [];
+
+    mocks.loadRoomState.mockResolvedValue(null);
+    emitRoomEvent("room-1", 0);
+
+    await vi.waitFor(() => {
+      expect(spyWs.closed).toBe(true);
+      expect(guesserWs.closed).toBe(true);
+    });
+    expect(mocks.unregisterConnection).toHaveBeenCalledTimes(2);
+    for (const ws of [spyWs, guesserWs]) {
+      expect(ws.frames()).toContainEqual(
+        expect.objectContaining({ type: "error", code: "NOT_FOUND" }),
+      );
+    }
+    // Subscription is cleaned up once the last socket is removed.
+    expect(roomListeners.size).toBe(0);
   });
 });
 

@@ -258,14 +258,14 @@ describe("room service wrappers", () => {
     expect(mocks.publishRoomChanged).toHaveBeenCalledWith("room-1", 7);
   });
 
-  it("does not publish when leaving closes the room", async () => {
+  it("publishes a close signal when leaving closes the room", async () => {
     mocks.leaveRoom.mockResolvedValueOnce({ closed: true, reserved: false });
 
     await expect(
       actions.leaveCodenamesRoom("room-1", "u1"),
     ).resolves.toEqual({ closed: true, reserved: false, state: null });
     expect(mocks.loadRoomState).not.toHaveBeenCalled();
-    expect(mocks.publishRoomChanged).not.toHaveBeenCalled();
+    expect(mocks.publishRoomChanged).toHaveBeenCalledWith("room-1", 0);
   });
 
   it("re-exports the lobby read helpers", () => {

@@ -29,7 +29,6 @@ type SocketEntry = {
   user: SessionUser;
   roomId: string;
   connectionId: string;
-  unsubscribe: () => void;
 };
 
 const HEARTBEAT_INTERVAL_MS = 10_000;
@@ -38,6 +37,7 @@ const OPEN_STATE = 1;
 
 const socketsByRoom = new Map<string, Set<SocketEntry>>();
 const entriesBySocket = new Map<WebSocketLike, SocketEntry>();
+const roomUnsubscribers = new Map<string, () => void>();
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
 function sendFrame(ws: WebSocketLike, frame: unknown): void {
@@ -53,6 +53,51 @@ function sendFrame(ws: WebSocketLike, frame: unknown): void {
 
 function sendError(ws: WebSocketLike, code: string, message: string): void {
   sendFrame(ws, { type: "error", code, message });
+}
+
+function closeSocket(ws: WebSocketLike, code: number, reason: string): void {
+  try {
+    ws.close(code, reason);
+  } catch (error) {
+    console.error("Codenames socket close error", error);
+  }
+}
+
+function unlinkEntry(entry: SocketEntry): boolean {
+  if (entriesBySocket.get(entry.ws) !== entry) {
+    return false;
+  }
+  entriesBySocket.delete(entry.ws);
+
+  const roomEntries = socketsByRoom.get(entry.roomId);
+  if (roomEntries) {
+    roomEntries.delete(entry);
+    if (roomEntries.size === 0) {
+      socketsByRoom.delete(entry.roomId);
+      const unsubscribe = roomUnsubscribers.get(entry.roomId);
+      if (unsubscribe) {
+        roomUnsubscribers.delete(entry.roomId);
+        try {
+          unsubscribe();
+        } catch (error) {
+          console.error("Codenames room unsubscribe error", error);
+        }
+      }
+    }
+  }
+  stopHeartbeatIfEmpty();
+  return true;
+}
+
+async function removeEntry(entry: SocketEntry): Promise<void> {
+  if (!unlinkEntry(entry)) {
+    return;
+  }
+  try {
+    await unregisterConnection(entry.roomId, entry.connectionId);
+  } catch (error) {
+    console.error("Codenames presence unregister error", error);
+  }
 }
 
 async function heartbeat(): Promise<void> {
@@ -95,7 +140,9 @@ export async function broadcastRoom(
   roomId: string,
   options?: { except?: WebSocketLike },
 ): Promise<void> {
-  const entries = [...(socketsByRoom.get(roomId) ?? [])];
+  const entries = [...(socketsByRoom.get(roomId) ?? [])].filter(
+    (entry) => entry.ws !== options?.except,
+  );
   if (entries.length === 0) {
     return;
   }
@@ -109,8 +156,9 @@ export async function broadcastRoom(
   }
   if (!state) {
     for (const entry of entries) {
-      if (entry.ws === options?.except) continue;
       sendError(entry.ws, "NOT_FOUND", "Room not found");
+      await removeEntry(entry);
+      closeSocket(entry.ws, 1008, "Room not found");
     }
     return;
   }
@@ -123,8 +171,9 @@ export async function broadcastRoom(
     return;
   }
 
+  const detached: Array<{ entry: SocketEntry; code: string; reason: string }> =
+    [];
   for (const entry of entries) {
-    if (entry.ws === options?.except) continue;
     try {
       const snapshot = buildRoomSnapshot(state, {
         userId: entry.user.id,
@@ -134,9 +183,27 @@ export async function broadcastRoom(
     } catch (error) {
       if (error instanceof CodenamesError) {
         sendError(entry.ws, error.code, error.message);
+        if (error.code === "FORBIDDEN" || error.code === "NOT_FOUND") {
+          detached.push({
+            entry,
+            code: error.code,
+            reason:
+              error.code === "FORBIDDEN" ? "Forbidden" : "Room not found",
+          });
+        }
       } else {
         console.error("Codenames snapshot build error", error);
       }
+    }
+  }
+
+  if (detached.length > 0) {
+    for (const { entry, reason } of detached) {
+      await removeEntry(entry);
+      closeSocket(entry.ws, 1008, reason);
+    }
+    if ((socketsByRoom.get(roomId)?.size ?? 0) > 0) {
+      await broadcastRoom(roomId);
     }
   }
 }
@@ -156,6 +223,29 @@ export async function attachSocket(
     await detachSocket(ws);
   }
 
+  let state: FullRoomState | null;
+  try {
+    state = await loadRoomState(roomId);
+  } catch (error) {
+    console.error("Codenames room load error", error);
+    sendError(ws, "BAD_REQUEST", "Realtime service unavailable");
+    closeSocket(ws, 1011, "Unavailable");
+    return;
+  }
+  if (!state) {
+    sendError(ws, "NOT_FOUND", "Room not found");
+    closeSocket(ws, 1008, "Room not found");
+    return;
+  }
+  const isActiveMember = state.players.some(
+    (player) => player.userId === user.id && !player.hasLeft,
+  );
+  if (!isActiveMember) {
+    sendError(ws, "FORBIDDEN", "Not a room member");
+    closeSocket(ws, 1008, "Forbidden");
+    return;
+  }
+
   const connectionId = randomUUID();
   try {
     await registerConnection(roomId, user.id, connectionId);
@@ -166,16 +256,11 @@ export async function attachSocket(
     return;
   }
 
-  const unsubscribe = subscribeToRoom(roomId, () => {
-    void broadcastRoom(roomId);
-  });
-
   const entry: SocketEntry = {
     ws,
     user,
     roomId,
     connectionId,
-    unsubscribe,
   };
   entriesBySocket.set(ws, entry);
   let roomEntries = socketsByRoom.get(roomId);
@@ -183,7 +268,20 @@ export async function attachSocket(
     roomEntries = new Set();
     socketsByRoom.set(roomId, roomEntries);
   }
+  const firstSocketInRoom = roomEntries.size === 0;
   roomEntries.add(entry);
+  if (firstSocketInRoom) {
+    try {
+      roomUnsubscribers.set(
+        roomId,
+        subscribeToRoom(roomId, () => {
+          void broadcastRoom(roomId);
+        }),
+      );
+    } catch (error) {
+      console.error("Codenames room subscribe error", error);
+    }
+  }
   ensureHeartbeat();
 
   ws.on("message", (...args: unknown[]) => {
@@ -210,29 +308,9 @@ export async function detachSocket(ws: WebSocketLike): Promise<void> {
   if (!entry) {
     return;
   }
-  entriesBySocket.delete(ws);
-
-  const roomEntries = socketsByRoom.get(entry.roomId);
-  if (roomEntries) {
-    roomEntries.delete(entry);
-    if (roomEntries.size === 0) {
-      socketsByRoom.delete(entry.roomId);
-    }
-  }
-  stopHeartbeatIfEmpty();
-
-  try {
-    entry.unsubscribe();
-  } catch (error) {
-    console.error("Codenames room unsubscribe error", error);
-  }
-  try {
-    await unregisterConnection(entry.roomId, entry.connectionId);
-  } catch (error) {
-    console.error("Codenames presence unregister error", error);
-  }
-
-  await broadcastRoom(entry.roomId);
+  const roomId = entry.roomId;
+  await removeEntry(entry);
+  await broadcastRoom(roomId);
 }
 
 function parseMessage(raw: unknown): string | null {

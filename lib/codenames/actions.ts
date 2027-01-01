@@ -108,6 +108,9 @@ export async function leaveCodenamesRoom(
   const result = await leaveRoom(roomId, userId);
   const reserved = result.reserved ?? false;
   if (result.closed) {
+    // Version 0 is the close signal: listeners reload the room, get null,
+    // and answer NOT_FOUND to any sockets still attached.
+    await publishSafely(roomId, 0);
     return { closed: true, reserved, state: null };
   }
   const state = await loadRoomState(roomId);
