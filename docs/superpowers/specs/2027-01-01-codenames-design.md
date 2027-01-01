@@ -91,8 +91,8 @@ on Vercel.
 - `cacheComponents: true` is enabled; auth-gated pages read session at request
   time (inside Suspense with `await connection()` or `export const instant =
   false` as existing pages do).
-- Local WebSocket testing requires `vercel dev` (Vercel CLI) or a compatible WS
-  development path; plain `next dev` does not upgrade WebSocket connections.
+- Local WebSocket testing requires `vercel dev` (Vercel CLI >=54.14.2); plain
+  `next dev` does not upgrade WebSocket connections.
 - Env vars: `CODENAMES_MAX_ROOMS` (default 2), `CODENAMES_MAX_PLAYERS`
   (default 10; minimum 4 to start), `REDIS_URL` (Redis Cloud from Vercel
   Marketplace). Missing/invalid integer config falls back to defaults; values
@@ -258,9 +258,11 @@ Add tables with a Drizzle migration:
   nullable, `guessesUsed` int default 0, `selectedPosition` int nullable,
   `winnerTeam` text nullable, `createdAt`, `startedAt`, `finishedAt`,
   `version` int default 0 for event ordering.
-- `codenames_cards`: `(gameId, position)` pk, `word` text not null, `color`
-  text (`red` | `blue` | `neutral` | `black`) not null, `revealed` boolean
-  default false.
+- `codenames_cards`: `(gameId, position)` pk, `word` text nullable (set by
+  Draw words/redraw before start), `color` text nullable (`red` | `blue` |
+  `neutral` | `black`, set by Draw map before start), `revealed` boolean
+  default false; all 25 rows exist when a game is created, and start requires
+  every row to have both word and color.
 - `codenames_agreements`: `(gameId, userId)` pk, `position` int not null,
   `createdAt`; cleared on selection/turn changes.
 - `codenames_clues`: `id` uuid pk, `gameId`, `team`, `word`, `number`,
@@ -269,10 +271,12 @@ Add tables with a Drizzle migration:
 
 ### Real-time architecture (WebSockets + Redis Cloud)
 
-- **WebSocket endpoint:** `/api/codenames/ws` using Vercel Functions WebSockets
-  (Fluid Compute). On upgrade/connect:
-  - Authenticate via Better Auth session cookie; require member/admin.
-  - Validate `roomId` and membership from Postgres.
+- **WebSocket endpoint:** `/api/codenames/ws` using Vercel Functions
+  `upgradeWebSocket()` from `@vercel/functions` + `ws` with Fluid Compute and
+  `await connection()` before upgrading. On upgrade/connect:
+  - Authenticate via Better Auth session cookie from the upgrade HTTP request;
+    require member/admin.
+  - Validate `roomId` query/URL and membership from Postgres before upgrading.
   - Subscribe this function instance/connection to Redis room channel (or a
     shared per-instance subscriber) and send initial role-filtered snapshot.
   - Handle reconnect cleanly: client reconnects on close/timeout and reloads
