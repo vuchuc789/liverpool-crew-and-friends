@@ -40,6 +40,10 @@ describe("AppHeader", () => {
     expect(screen.getByRole("link", { name: "Gallery" }).getAttribute("href")).toBe(
       "/",
     );
+    expect(screen.getByRole("link", { name: "Games" }).getAttribute("href")).toBe(
+      "/games",
+    );
+    expect(screen.queryByText("Soon")).toBeNull();
     expect(screen.queryByRole("link", { name: "Add a memory" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
     expect(document.querySelector('a[href="/manage"]')).toBeNull();

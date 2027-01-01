@@ -10,6 +10,14 @@ import {
 import { user } from "./auth-schema";
 
 export { account, session, user, verification } from "./auth-schema";
+export {
+  codenamesAgreements,
+  codenamesCards,
+  codenamesClues,
+  codenamesGames,
+  codenamesRoomMembers,
+  codenamesRooms,
+} from "./codenames-schema";
 
 export const media = pgTable(
   "media",

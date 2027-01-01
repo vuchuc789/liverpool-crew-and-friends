@@ -51,7 +51,10 @@ describe("HeaderMenu", () => {
     expect(
       within(menu).getByRole("menuitem", { name: "Gallery" }).getAttribute("href"),
     ).toBe("/");
-    expect(within(menu).getByText("Games")).toBeTruthy();
+    expect(
+      within(menu).getByRole("menuitem", { name: "Games" }).getAttribute("href"),
+    ).toBe("/games");
+    expect(within(menu).queryByText("Soon")).toBeNull();
     expect(
       within(menu)
         .getByRole("menuitem", { name: "Set nickname" })
