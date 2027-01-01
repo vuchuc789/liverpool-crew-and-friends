@@ -105,6 +105,13 @@ export async function createRoom(userId: string): Promise<string> {
   const { maxRooms } = getCodenamesConfig();
 
   return getDb().transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`,
+    );
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext('codenames_rooms'))`,
+    );
+
     const [existingMembership] = await tx
       .select({ roomId: codenamesRoomMembers.roomId })
       .from(codenamesRoomMembers)
@@ -179,6 +186,10 @@ export async function joinRoom(
     if (!room) {
       throw new CodenamesError("Room not found", "NOT_FOUND");
     }
+
+    await tx.execute(
+      sql`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`,
+    );
 
     const now = new Date();
     const [existing] = await tx
