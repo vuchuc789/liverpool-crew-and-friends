@@ -36,6 +36,13 @@
       "when": 1798809202749,
       "tag": "0004_swift_maverick",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798819102080,
+      "tag": "0005_flat_wind_dancer",
+      "breakpoints": true
     }
   ]
 }

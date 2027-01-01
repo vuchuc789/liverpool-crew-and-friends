@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { connection } from "next/server";
+import { AppHeader } from "@/app/app-header";
+import { requireMember } from "@/lib/authz";
+import { BillSplitterLobby } from "./bill-splitter-lobby";
+
+export const instant = false;
+
+export default async function BillSplitterPage() {
+  await connection();
+  const user = await requireMember();
+
+  return (
+    <div className="relative min-h-full overflow-hidden">
+      <div
+        aria-hidden
+        className="theme-glow pointer-events-none absolute inset-x-0 top-0 -z-0 h-[520px]"
+      />
+      <AppHeader user={user} />
+      <main className="relative z-10 mx-auto flex w-full max-w-3xl flex-col px-6 py-12 sm:py-16">
+        <Link
+          href="/tools"
+          className="mb-8 text-sm text-muted transition hover:text-ink"
+        >
+          ← Back to tools
+        </Link>
+        <p className="mb-3 text-[11px] font-medium tracking-[0.18em] text-muted uppercase">
+          Tools
+        </p>
+        <h1 className="font-display text-5xl leading-none tracking-tight text-ink">
+          Bill splitter
+        </h1>
+        <p className="mt-3 text-lg leading-relaxed text-muted">
+          Split shared costs evenly and settle up.
+        </p>
+        <div className="mt-8">
+          <BillSplitterLobby />
+        </div>
+      </main>
+    </div>
+  );
+}
