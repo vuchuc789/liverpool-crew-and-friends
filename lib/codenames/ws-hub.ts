@@ -1,0 +1,308 @@
+import { randomUUID } from "node:crypto";
+import type { SessionUser } from "@/lib/authz";
+import { performRoomAction } from "@/lib/codenames/actions";
+import {
+  getOnlineUserIds,
+  registerConnection,
+  touchConnection,
+  unregisterConnection,
+} from "@/lib/codenames/presence";
+import { buildRoomSnapshot } from "@/lib/codenames/projection";
+import { subscribeToRoom } from "@/lib/codenames/realtime";
+import { loadRoomState } from "@/lib/codenames/store";
+import {
+  CodenamesError,
+  codenamesActionSchema,
+  type CodenamesAction,
+  type FullRoomState,
+} from "@/lib/codenames/types";
+
+export type WebSocketLike = {
+  readyState: number;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  on(event: string, listener: (...args: never[]) => void): unknown;
+};
+
+type SocketEntry = {
+  ws: WebSocketLike;
+  user: SessionUser;
+  roomId: string;
+  connectionId: string;
+  unsubscribe: () => void;
+};
+
+const HEARTBEAT_INTERVAL_MS = 10_000;
+const MAX_MESSAGE_LENGTH = 4_096;
+const OPEN_STATE = 1;
+
+const socketsByRoom = new Map<string, Set<SocketEntry>>();
+const entriesBySocket = new Map<WebSocketLike, SocketEntry>();
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+
+function sendFrame(ws: WebSocketLike, frame: unknown): void {
+  if (ws.readyState !== OPEN_STATE) {
+    return;
+  }
+  try {
+    ws.send(JSON.stringify(frame));
+  } catch (error) {
+    console.error("Codenames socket send error", error);
+  }
+}
+
+function sendError(ws: WebSocketLike, code: string, message: string): void {
+  sendFrame(ws, { type: "error", code, message });
+}
+
+async function heartbeat(): Promise<void> {
+  const entries = [...entriesBySocket.values()];
+  const roomIds = new Set(entries.map((entry) => entry.roomId));
+  for (const entry of entries) {
+    try {
+      await touchConnection(entry.roomId, entry.connectionId);
+    } catch (error) {
+      console.error("Codenames presence touch error", error);
+    }
+  }
+  for (const roomId of roomIds) {
+    try {
+      await getOnlineUserIds(roomId);
+    } catch (error) {
+      console.error("Codenames presence prune error", error);
+    }
+  }
+}
+
+function ensureHeartbeat(): void {
+  if (heartbeatTimer !== null) {
+    return;
+  }
+  heartbeatTimer = setInterval(() => {
+    void heartbeat();
+  }, HEARTBEAT_INTERVAL_MS);
+  heartbeatTimer.unref?.();
+}
+
+function stopHeartbeatIfEmpty(): void {
+  if (entriesBySocket.size === 0 && heartbeatTimer !== null) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+}
+
+export async function broadcastRoom(
+  roomId: string,
+  options?: { except?: WebSocketLike },
+): Promise<void> {
+  const entries = [...(socketsByRoom.get(roomId) ?? [])];
+  if (entries.length === 0) {
+    return;
+  }
+
+  let state: FullRoomState | null;
+  try {
+    state = await loadRoomState(roomId);
+  } catch (error) {
+    console.error("Codenames room load error", error);
+    return;
+  }
+  if (!state) {
+    for (const entry of entries) {
+      if (entry.ws === options?.except) continue;
+      sendError(entry.ws, "NOT_FOUND", "Room not found");
+    }
+    return;
+  }
+
+  let onlineUserIds: Set<string>;
+  try {
+    onlineUserIds = await getOnlineUserIds(roomId);
+  } catch (error) {
+    console.error("Codenames presence load error", error);
+    return;
+  }
+
+  for (const entry of entries) {
+    if (entry.ws === options?.except) continue;
+    try {
+      const snapshot = buildRoomSnapshot(state, {
+        userId: entry.user.id,
+        onlineUserIds,
+      });
+      sendFrame(entry.ws, { type: "state", snapshot });
+    } catch (error) {
+      if (error instanceof CodenamesError) {
+        sendError(entry.ws, error.code, error.message);
+      } else {
+        console.error("Codenames snapshot build error", error);
+      }
+    }
+  }
+}
+
+export async function attachSocket(
+  ws: WebSocketLike,
+  user: SessionUser,
+  roomId: string,
+): Promise<void> {
+  if (user.role === "guest") {
+    sendError(ws, "FORBIDDEN", "Forbidden");
+    ws.close(1008, "Forbidden");
+    return;
+  }
+
+  if (entriesBySocket.has(ws)) {
+    await detachSocket(ws);
+  }
+
+  const connectionId = randomUUID();
+  try {
+    await registerConnection(roomId, user.id, connectionId);
+  } catch (error) {
+    console.error("Codenames presence register error", error);
+    sendError(ws, "BAD_REQUEST", "Realtime service unavailable");
+    ws.close(1011, "Unavailable");
+    return;
+  }
+
+  const unsubscribe = subscribeToRoom(roomId, () => {
+    void broadcastRoom(roomId);
+  });
+
+  const entry: SocketEntry = {
+    ws,
+    user,
+    roomId,
+    connectionId,
+    unsubscribe,
+  };
+  entriesBySocket.set(ws, entry);
+  let roomEntries = socketsByRoom.get(roomId);
+  if (!roomEntries) {
+    roomEntries = new Set();
+    socketsByRoom.set(roomId, roomEntries);
+  }
+  roomEntries.add(entry);
+  ensureHeartbeat();
+
+  ws.on("message", (...args: unknown[]) => {
+    void handleSocketMessage(ws, args[0]).catch((error: unknown) => {
+      console.error("Codenames socket message error", error);
+    });
+  });
+  ws.on("close", () => {
+    void detachSocket(ws).catch((error: unknown) => {
+      console.error("Codenames socket detach error", error);
+    });
+  });
+  ws.on("error", () => {
+    void detachSocket(ws).catch((error: unknown) => {
+      console.error("Codenames socket error", error);
+    });
+  });
+
+  await broadcastRoom(roomId);
+}
+
+export async function detachSocket(ws: WebSocketLike): Promise<void> {
+  const entry = entriesBySocket.get(ws);
+  if (!entry) {
+    return;
+  }
+  entriesBySocket.delete(ws);
+
+  const roomEntries = socketsByRoom.get(entry.roomId);
+  if (roomEntries) {
+    roomEntries.delete(entry);
+    if (roomEntries.size === 0) {
+      socketsByRoom.delete(entry.roomId);
+    }
+  }
+  stopHeartbeatIfEmpty();
+
+  try {
+    entry.unsubscribe();
+  } catch (error) {
+    console.error("Codenames room unsubscribe error", error);
+  }
+  try {
+    await unregisterConnection(entry.roomId, entry.connectionId);
+  } catch (error) {
+    console.error("Codenames presence unregister error", error);
+  }
+
+  await broadcastRoom(entry.roomId);
+}
+
+function parseMessage(raw: unknown): string | null {
+  if (typeof raw === "string") {
+    return raw;
+  }
+  if (Buffer.isBuffer(raw)) {
+    return raw.toString("utf8");
+  }
+  if (raw instanceof ArrayBuffer) {
+    return Buffer.from(raw).toString("utf8");
+  }
+  if (Array.isArray(raw) && raw.every((chunk) => Buffer.isBuffer(chunk))) {
+    return Buffer.concat(raw as Buffer[]).toString("utf8");
+  }
+  if (raw instanceof Uint8Array) {
+    return Buffer.from(raw).toString("utf8");
+  }
+  return null;
+}
+
+function parseAction(raw: unknown): CodenamesAction | null {
+  const text = parseMessage(raw);
+  if (text === null || text.length > MAX_MESSAGE_LENGTH) {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  let candidate = parsed;
+  if (
+    parsed &&
+    typeof parsed === "object" &&
+    (parsed as { type?: unknown }).type === "action"
+  ) {
+    candidate = (parsed as { action?: unknown }).action;
+  }
+  const result = codenamesActionSchema.safeParse(candidate);
+  if (!result.success) {
+    return null;
+  }
+  return result.data;
+}
+
+export async function handleSocketMessage(
+  ws: WebSocketLike,
+  raw: unknown,
+): Promise<void> {
+  const entry = entriesBySocket.get(ws);
+  if (!entry) {
+    return;
+  }
+
+  const action = parseAction(raw);
+  if (action === null) {
+    sendError(ws, "BAD_REQUEST", "Invalid message");
+    return;
+  }
+
+  try {
+    await performRoomAction(entry.user, entry.roomId, action);
+  } catch (error) {
+    if (error instanceof CodenamesError) {
+      sendError(ws, error.code, error.message);
+    } else {
+      console.error("Codenames action error", error);
+      sendError(ws, "BAD_REQUEST", "Action failed");
+    }
+  }
+}
