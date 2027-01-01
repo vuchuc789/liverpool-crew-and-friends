@@ -8,6 +8,7 @@ import { performSignOut } from "@/app/sign-out-button";
 function getCurrentLabel(pathname: string): string {
   if (pathname.startsWith("/profile")) return "Nickname";
   if (pathname.startsWith("/games")) return "Games";
+  if (pathname.startsWith("/tools")) return "Tools";
   if (pathname.startsWith("/manage")) return "Manage";
   return "Gallery";
 }
@@ -123,6 +124,18 @@ export function HeaderMenu({ name }: { name: string }) {
             }`}
           >
             Games
+          </Link>
+          <Link
+            href="/tools"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className={`rounded-lg px-3 py-2 transition ${
+              pathname.startsWith("/tools")
+                ? "bg-pill text-ink"
+                : "text-ink hover:bg-pill"
+            }`}
+          >
+            Tools
           </Link>
 
           <div role="separator" className="my-1 h-px bg-line" />

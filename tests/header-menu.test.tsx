@@ -3,17 +3,22 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { pushMock, refreshMock, signOutMock, performSignOutMock } = vi.hoisted(
-  () => ({
-    pushMock: vi.fn(),
-    refreshMock: vi.fn(),
-    signOutMock: vi.fn(),
-    performSignOutMock: vi.fn(),
-  }),
-);
+const {
+  pushMock,
+  refreshMock,
+  signOutMock,
+  performSignOutMock,
+  pathnameMock,
+} = vi.hoisted(() => ({
+  pushMock: vi.fn(),
+  refreshMock: vi.fn(),
+  signOutMock: vi.fn(),
+  performSignOutMock: vi.fn(),
+  pathnameMock: vi.fn(() => "/"),
+}));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
+  usePathname: pathnameMock,
   useRouter: () => ({
     push: pushMock,
     refresh: refreshMock,
@@ -36,6 +41,8 @@ beforeEach(() => {
   signOutMock.mockReset();
   performSignOutMock.mockReset();
   performSignOutMock.mockResolvedValue(null);
+  pathnameMock.mockReset();
+  pathnameMock.mockReturnValue("/");
 });
 
 describe("HeaderMenu", () => {
@@ -54,6 +61,14 @@ describe("HeaderMenu", () => {
     expect(
       within(menu).getByRole("menuitem", { name: "Games" }).getAttribute("href"),
     ).toBe("/games");
+    expect(
+      within(menu).getByRole("menuitem", { name: "Tools" }).getAttribute("href"),
+    ).toBe("/tools");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Gallery", "Games", "Tools", "Set nickname", "Sign out"]);
     expect(within(menu).queryByText("Soon")).toBeNull();
     expect(
       within(menu)
@@ -75,6 +90,14 @@ describe("HeaderMenu", () => {
     expect(performSignOutMock).toHaveBeenCalledTimes(1);
     expect(pushMock).toHaveBeenCalledWith("/login");
     expect(refreshMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Tools as the current label on /tools routes", () => {
+    pathnameMock.mockReturnValue("/tools/bill-splitter");
+    render(<HeaderMenu name="Nick" />);
+    expect(screen.getByRole("button", { name: "Menu" }).textContent).toContain(
+      "Tools",
+    );
   });
 
   it("shows an error and does not navigate when sign out fails", async () => {

@@ -36,6 +36,12 @@ export function AppHeader({ user }: AppHeaderProps): JSX.Element {
             >
               Games
             </Link>
+            <Link
+              href="/tools"
+              className="rounded-full px-3 py-1.5 font-medium text-ink transition hover:bg-pill"
+            >
+              Tools
+            </Link>
           </nav>
 
           <HeaderMenu name={user.nickname ?? user.name} />
