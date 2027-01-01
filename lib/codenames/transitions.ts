@@ -575,7 +575,7 @@ function playAgain(
 
   const now = nowIso();
   const roundNumber = game.roundNumber + 1;
-  const newGameId = `${state.room.id}:game:${roundNumber}`;
+  const newGameId = crypto.randomUUID();
   const newGameVersion = game.version + 1;
 
   state.room.status = "waiting";

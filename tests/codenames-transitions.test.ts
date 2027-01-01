@@ -1003,6 +1003,9 @@ describe("play_again", () => {
     expect(result.room.status).toBe("waiting");
     expect(result.room.version).toBe(6);
     expect(result.game?.id).not.toBe(state.game?.id);
+    expect(result.game?.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
     expect(result.game?.status).toBe("waiting");
     expect(result.game?.roundNumber).toBe(2);
     expect(result.game?.startingTeam).toBeNull();
