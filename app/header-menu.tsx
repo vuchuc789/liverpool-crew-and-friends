@@ -112,16 +112,18 @@ export function HeaderMenu({ name }: { name: string }) {
           >
             Gallery
           </Link>
-          <span
+          <Link
+            href="/games"
             role="menuitem"
-            aria-disabled="true"
-            className="flex items-center justify-between gap-2 px-3 py-2 text-muted"
+            onClick={() => setOpen(false)}
+            className={`rounded-lg px-3 py-2 transition ${
+              pathname.startsWith("/games")
+                ? "bg-pill text-ink"
+                : "text-ink hover:bg-pill"
+            }`}
           >
             Games
-            <span className="rounded-full bg-pill px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
-              Soon
-            </span>
-          </span>
+          </Link>
 
           <div role="separator" className="my-1 h-px bg-line" />
 

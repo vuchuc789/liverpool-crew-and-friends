@@ -30,12 +30,12 @@ export function AppHeader({ user }: AppHeaderProps): JSX.Element {
             >
               Gallery
             </Link>
-            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-muted">
+            <Link
+              href="/games"
+              className="rounded-full px-3 py-1.5 font-medium text-ink transition hover:bg-pill"
+            >
               Games
-              <span className="rounded-full bg-pill px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
-                Soon
-              </span>
-            </span>
+            </Link>
           </nav>
 
           <HeaderMenu name={user.nickname ?? user.name} />
