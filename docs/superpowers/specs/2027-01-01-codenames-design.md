@@ -156,15 +156,15 @@ on Vercel.
     seats stay locked). New joiner's team membership is stored in Postgres and
     they can immediately select/agree.
 - Each user can be a member of only one room at a time. Any player can leave
-  the room/game at any time, including while playing; leaving removes
-  membership and clears that player's pending agreements (agreements are
-  recalculated). If a spymaster explicitly leaves during play, that team's
-  spymaster seat becomes vacant and the game pauses for that team until a
-  remaining team guesser claims the empty spymaster seat; if the active
-  spymaster merely disconnects (e.g. closed tab/function timeout), the room
-  pauses until they reconnect (no timeout or automatic handover in this
-  milestone). If the last member leaves a room, the room is closed/deleted
-  regardless of state; active rooms count toward `CODENAMES_MAX_ROOMS`.
+  the room/game at any time, including while playing; leaving removes a
+  guesser's membership and clears that player's pending agreements (agreements
+  are recalculated). If a spymaster leaves during play, it is handled like a
+  disconnect: the game pauses, their spymaster seat remains reserved for them,
+  and no one else can claim that seat; they can rejoin/reconnect to resume it.
+  If the last member leaves a room (including if a spymaster's reserved seat
+  is the only remaining membership and they explicitly leave the room), the
+  room is closed/deleted regardless of state; active rooms count toward
+  `CODENAMES_MAX_ROOMS`.
 - Membership persists `roomId`, `team` (`red`/`blue`/null while waiting),
   `isSpymaster`, and `joinedAt`; returning users restore the last selection.
 - Team rules:
@@ -172,9 +172,9 @@ on Vercel.
     existing spymaster is blocked until that seat is freed.
   - Before start, players freely change team and toggle spymaster.
   - Once playing: existing guessers' teams lock and spymaster seats stay
-    locked, except that if a spymaster leaves, a remaining team guesser may
-    claim the vacant spymaster seat. New mid-game joiners pick a team as
-    guessers.
+    locked; if a spymaster leaves or disconnects, their seat remains reserved
+    for them and no other player can claim it. New mid-game joiners pick a team
+    as guessers.
   - Start requires each team to have exactly one spymaster and at least one
     guesser (minimum 4 players total, room capacity `CODENAMES_MAX_PLAYERS`).
 - Randomize teams: shuffle all room players into red/blue teams with sizes
@@ -337,11 +337,10 @@ Add tables with a Drizzle migration:
 - Randomize keeps spymaster flags attached and keeps the earliest-joined
   spymaster on a team if multiple land there, clearing extras.
 - Any player can leave a room/game at any time (including playing); leaving
-  recalculates agreements, closes the room if the last member leaves, and if a
-  spymaster leaves mid-game their team can claim the vacant spymaster seat (the
-  game pauses for that team until claimed). If an active spymaster merely
-  disconnects during play, the room pauses until they reconnect (no timeout or
-  automatic handover in this milestone).
+  recalculates agreements and closes the room if the last member leaves. If a
+  spymaster leaves or disconnects during play, the room pauses until they
+  rejoin/reconnect; their seat stays reserved and no one can claim it (no
+  timeout or automatic handover in this milestone).
 - Any room member can start Play again (new waiting game preserving
   members/team/spymaster selections); old game rows stay for history/audit.
 - Any board/word/map change, team/spymaster change, player join/leave, or
