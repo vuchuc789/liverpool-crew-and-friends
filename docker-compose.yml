@@ -18,6 +18,21 @@ services:
       retries: 10
       start_period: 5s
 
+  redis:
+    image: redis:7-alpine
+    container_name: liverpool-crew-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
   pgadmin:
     image: dpage/pgadmin4:latest
     container_name: liverpool-crew-pgadmin
@@ -37,3 +52,4 @@ services:
 volumes:
   postgres_data:
   pgadmin_data:
+  redis_data:
