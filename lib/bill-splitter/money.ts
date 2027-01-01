@@ -13,9 +13,9 @@ export function parsePoundsToPence(input: string): number | null {
 
   const [whole, fraction = ""] = trimmed.split(".");
   const penceDigits = fraction.padEnd(2, "0");
-  const total = BigInt(whole) * 100n + BigInt(penceDigits);
+  const total = BigInt(whole) * BigInt(100) + BigInt(penceDigits);
 
-  if (total <= 0n || total > BigInt(MAX_AMOUNT_PENCE)) return null;
+  if (total <= BigInt(0) || total > BigInt(MAX_AMOUNT_PENCE)) return null;
   return Number(total);
 }
 
