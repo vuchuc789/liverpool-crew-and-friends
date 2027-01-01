@@ -429,7 +429,7 @@ export function BillSplitClient({
             )}
           </div>
         ) : null}
-        {managementError ? (
+        {managementError && !pendingDeleteSplit ? (
           <p role="alert" className="mt-4 text-sm text-accent">
             {managementError}
           </p>
@@ -687,6 +687,11 @@ export function BillSplitClient({
               “{snapshot.group.name}” and all of its additions will be
               permanently removed. This cannot be undone.
             </p>
+            {managementError ? (
+              <p role="alert" className="mt-3 text-sm text-accent">
+                {managementError}
+              </p>
+            ) : null}
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"

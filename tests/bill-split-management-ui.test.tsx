@@ -315,6 +315,39 @@ describe("BillSplitClient group and participant management", () => {
     expect(within(peopleList).getByText("Dana")).toBeTruthy();
   });
 
+  it("shows delete failure feedback inside the confirmation dialog", async () => {
+    const user = userEvent.setup();
+    stubFetch((method, url) => {
+      if (method === "DELETE" && url === "/api/bill-splitter/groups/split-1") {
+        return jsonResponse({ error: "Split could not be deleted" }, 409);
+      }
+      return jsonResponse({ error: "not found" }, 404);
+    });
+
+    render(
+      <BillSplitClient
+        initialSnapshot={makeSnapshot({
+          viewer: {
+            ...makeSnapshot().viewer,
+            canManageParticipants: false,
+          },
+        })}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Delete split" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete this split?" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete split" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+      "Split could not be deleted",
+    );
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("dialog", { name: "Delete this split?" }),
+    ).toBeTruthy();
+  });
+
   it("shows member-load and removal errors", async () => {
     const user = userEvent.setup();
     stubFetch((method, url) => {
